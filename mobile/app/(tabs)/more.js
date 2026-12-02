@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { Switch, View, Alert, Pressable, Linking } from "react-native";
+import { Switch, View, Alert, Pressable, AppState, Linking } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
-import { Timer, EyeOff, FolderOpen, Lock, FileText, FileSignature, ShieldCheck, Bell, HelpCircle, LogOut, KeyRound, Mic, ChevronDown, ChevronUp } from "lucide-react-native";
+import { foregroundPermission, enableForeground } from "../../src/location";
+import { MapPin, Timer, EyeOff, FolderOpen, Lock, FileText, FileSignature, ShieldCheck, Bell, HelpCircle, LogOut, KeyRound, Mic, ChevronDown, ChevronUp } from "lucide-react-native";
 import { lockEnabled, setPin, clearPin } from "../../src/lock";
 import { api } from "../../src/api";
 import { getBlockScreenshots, setBlockScreenshots, getCancelWindow, setCancelWindow } from "../../src/prefs";
@@ -13,7 +14,7 @@ import PhoneInput from "../../src/PhoneInput";
 
 const FAQ = [
   ["What does the HELP button do?", "It sends an emergency alert with your location to responders and to your emergency contacts."],
-  ["Why allow location access?", "Your location goes with every alert so help can find you. If location is off, the alert is still sent."],
+  ["Why allow location access?", "BEKA can attach your position when available. Each emergency contact has a separate location-sharing choice. If location is off, the alert is still sent."],
   ["Is my information private?", "Yes. Your location and reports are only shared with assigned responders, or your trusted contacts when you press HELP."],
   ["Does it work offline?", "Alerts are saved on your phone and sent automatically when your connection returns."],
   ["Can I delete my account?", "Yes. Open Delete account at the bottom of Settings."],
@@ -38,7 +39,20 @@ export default function SettingsScreen() {
   const [prefs, setPrefs] = useState({ privacy_share_location: user?.privacy_share_location !== false, privacy_share_case: user?.privacy_share_case !== false, privacy_allow_followup: user?.privacy_allow_followup !== false, notify_in_app: user?.notify_in_app !== false, notify_sms: user?.notify_sms !== false, notify_push: user?.notify_push !== false });
   const [saving, setSaving] = useState(false); const [err, setErr] = useState("");
   const [pw, setPw] = useState(""); const [lockOn, setLockOn] = useState(false); const [newPin, setNewPin] = useState(""); const [audio, setAudio] = useState(false);
-  const [blockShots, setBlockShots] = useState(true); const [cancelSecs, setCancelSecs] = useState(5);
+  const [location, setLocation] = useState(null);
+  useEffect(() => {
+    const read = () => foregroundPermission().then(setLocation).catch(() => setLocation(null));
+    read();
+    const subscription = AppState.addEventListener("change", (state) => { if (state === "active") read(); });
+    return () => subscription.remove();
+  }, []);
+  const changeLocation = async () => {
+    try {
+      if (location?.granted) await Linking.openSettings();
+      else setLocation(await enableForeground());
+    } catch { Alert.alert("Location settings", "Open your phone settings, choose BEKA, then Location."); }
+  };
+  const [blockShots, setBlockShots] = useState(true); const [cancelSecs, setCancelSecs] = useState(3);
   useEffect(() => { getBlockScreenshots().then(setBlockShots); getCancelWindow().then(setCancelSecs); lockEnabled().then(setLockOn); AsyncStorage.getItem("beka_audio_optin").then((v) => setAudio(v === "1")); }, []);
   const close = () => { setSheet(null); setErr(""); setPw(""); };
 
@@ -65,6 +79,7 @@ export default function SettingsScreen() {
       </Group>
 
       <Group title="Safety">
+        <Row icon={MapPin} title={location?.granted ? "Manage location access" : "Enable location"} sub={location?.granted ? "Allowed. Manage background access in phone settings." : location?.canAskAgain === false ? "Open phone settings → BEKA → Location." : "Allow BEKA to include your position in an alert."} onPress={changeLocation} />
         <Row icon={KeyRound} title="App lock" value={lockOn ? "On" : "Off"} onPress={() => setSheet("lock")} />
         <Row icon={Mic} title="Record audio on HELP" sub="20 seconds, saved privately in your vault" right={<Switch value={audio} onValueChange={toggleAudio} trackColor={{ true: C.primary, false: C.border }} thumbColor="#fff" />} />
         <Row icon={Timer} title="Time to cancel HELP" sub="Stops accidental or child presses" value={cancelSecs ? `${cancelSecs} sec` : "Off"} onPress={() => setSheet("cancel")} />
@@ -112,8 +127,8 @@ export default function SettingsScreen() {
       </Sheet>
 
       <Sheet visible={sheet === "cancel"} onClose={close} title="Time to cancel HELP">
-        <Text style={{ color: C.muted, fontSize: 16, lineHeight: 23, marginBottom: 18 }}>After you hold HELP, BEKA counts down before it sends, with a big Cancel button. This stops an alert if a child plays with your phone or you press by accident. Choose Off only if you need the alert to send instantly.</Text>
-        <Segmented options={[["0", "Off"], ["3", "3 sec"], ["5", "5 sec"], ["10", "10 sec"]]} value={String(cancelSecs)} onChange={(v) => { setCancelSecs(Number(v)); setCancelWindow(Number(v)); }} />
+        <Text style={{ color: C.muted, fontSize: 16, lineHeight: 23, marginBottom: 18 }}>After you hold HELP, BEKA counts down before it sends, with a big Cancel button. This stops an alert if a child plays with your phone or you press by accident.</Text>
+        <Segmented options={[["3", "3 sec"], ["5", "5 sec"]]} value={String(cancelSecs)} onChange={(v) => { setCancelSecs(Number(v)); setCancelWindow(Number(v)); }} />
       </Sheet>
 
       <Sheet visible={sheet === "lock"} onClose={close} title="App lock">

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { View, Pressable } from "react-native";
 import { useRouter } from "expo-router";
-import * as Location from "expo-location";
+import { enableForeground } from "../src/location";
 import { MapPin, MessageSquareText, ShieldCheck } from "lucide-react-native";
 import { markPrimerDone } from "../src/prefs";
 import { Screen, Text, Btn } from "../src/ui";
@@ -11,7 +11,7 @@ import { C } from "../src/theme";
 export default function Permissions() {
   const router = useRouter(); const [busy, setBusy] = useState(false);
   const done = async () => { await markPrimerDone(); router.replace("/(tabs)"); };
-  const allow = async () => { setBusy(true); try { await Location.requestForegroundPermissionsAsync(); } catch {} setBusy(false); done(); };
+  const allow = async () => { setBusy(true); try { await enableForeground(); } catch {} setBusy(false); done(); };
   const Point = ({ Icon, title, body }) => (
     <View style={{ flexDirection: "row", gap: 14, marginBottom: 20 }}>
       <Icon size={24} color={C.primary} style={{ marginTop: 2 }} />
@@ -21,12 +21,12 @@ export default function Permissions() {
   return (
     <Screen title="Let help find you" subtitle="One quick permission, so an alert can include where you are.">
       <View style={{ marginTop: 12, marginBottom: 12 }}>
-        <Point Icon={MapPin} title="Your location goes with every alert" body="When you hold HELP, responders and your emergency contacts get a map link, so they can reach you quickly." />
-        <Point Icon={MessageSquareText} title="During an alert, sharing continues" body="After you send HELP, BEKA keeps sharing your live location with responders, even when your screen is off, until you tap I'm safe. At any other time it does not track you." />
-        <Point Icon={ShieldCheck} title="You stay in control" body="You can turn location off in your phone's settings at any time. If it's off, alerts still send, just without a location." />
+        <Point Icon={MapPin} title="Include your location with HELP" body="Allow location while using BEKA so responders can find you. Each emergency contact gets a map link only if you chose “My location” for that contact." />
+        <Point Icon={MessageSquareText} title="During an alert, sharing continues" body="To share updates with the screen off during an active alert, allow background location in your phone’s BEKA settings. Tap I'm safe to stop tracking." />
+        <Point Icon={ShieldCheck} title="You stay in control" body="You can enable location later in BEKA Settings. If it's off, alerts still send, just without a location." />
       </View>
       <Btn title="Allow location" onPress={allow} busy={busy} />
-      <Pressable onPress={done} style={{ alignItems: "center", paddingVertical: 14 }}><Text style={{ color: C.muted, fontSize: 16, fontWeight: "600" }}>Not now</Text></Pressable>
+      <Pressable disabled={busy} onPress={done} style={{ alignItems: "center", paddingVertical: 14 }}><Text style={{ color: C.muted, fontSize: 16, fontWeight: "600" }}>Not now</Text></Pressable>
     </Screen>
   );
 }

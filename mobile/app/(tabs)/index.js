@@ -7,12 +7,14 @@ import { useAudioRecorder, RecordingPresets, AudioModule, setAudioModeAsync } fr
 import Svg, { Defs, RadialGradient, Stop, Circle } from "react-native-svg";
 import { X, FileText, FolderOpen } from "lucide-react-native";
 import { api, entity } from "../../src/api";
-import { stopTracking, getActiveCase } from "../../src/location";
-import { sendPanic } from "../../src/panic";
+import { stopTracking, getActiveCase, onActiveCase } from "../../src/location";
+import { useAuth } from "../../src/auth";
+import { usePanicCountdown } from "../../src/usePanicCountdown";
+import { sendPanic, panicNotice } from "../../src/panic";
 import { Screen, Text, Btn, TabInset } from "../../src/ui";
 import { C, E } from "../../src/theme";
 import { toast } from "../../src/toast";
-import { useScreenshotGuard, getCancelWindow } from "../../src/prefs";
+import { useScreenshotGuard } from "../../src/prefs";
 
 const HOLD_MS = 2500;
 const CLIP_MS = 20000;
@@ -62,20 +64,33 @@ function Tagline() {
 
 export default function Home() {
   useScreenshotGuard();
+  const { user } = useAuth();
+  const [quietNotice, setQuietNotice] = useState("");
   const router = useRouter(); const tab = useContext(TabInset);
   const [silent, setSilent] = useState(false);
   const [state, setState] = useState("idle"); // idle | counting | sending
-  const [count, setCount] = useState(0);
+  const countdown = usePanicCountdown(send, () => {
+    if (!silent) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  });
   const [tracking, setTracking] = useState(null); // case id while live location is being shared
   const [recording, setRecording] = useState(false);
   const [pressing, setPressing] = useState(false);
   const progress = useRef(new Animated.Value(0)).current;
   const timer = useRef(null);
-  const tick = useRef(null);
+
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
-  useEffect(() => { getActiveCase().then((id) => id && setTracking(id)); }, []);
-  useEffect(() => () => clearInterval(tick.current), []);
+  useEffect(() => {
+    let current = true;
+    getActiveCase().then((id) => { if (current) setTracking(id); });
+    const unsubscribe = onActiveCase((id) => {
+      current = false;
+      setTracking(id);
+      setQuietNotice("");
+    });
+    return () => { current = false; unsubscribe(); };
+  }, []);
+  useEffect(() => () => { clearTimeout(timer.current); }, []);
 
   const begin = () => {
     if (state === "sending") return;
@@ -108,30 +123,22 @@ export default function Home() {
   // After the hold, a short countdown gives time to cancel, so a child or an accident can't send an alert.
   async function afterHold() {
     setPressing(false); progress.setValue(0);
-    const secs = await getCancelWindow();
-    if (!secs) return send();
-    setCount(secs); setState("counting");
-    let n = secs;
-    clearInterval(tick.current);
-    tick.current = setInterval(() => {
-      n -= 1; setCount(n);
-      if (!silent) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      if (n <= 0) { clearInterval(tick.current); send(); }
-    }, 1000);
+    countdown.start();
   }
-  const abort = () => { clearInterval(tick.current); setState("idle"); toast("Cancelled. No alert was sent.", { tone: "info", ms: 3000 }); };
+  const abort = () => { if (countdown.cancel()) toast("Cancelled. No alert was sent.", { tone: "info", ms: 3000 }); };
 
   async function send() {
     if (!silent) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     setState("sending");
-    const r = await sendPanic({ silent });
+    const outcome = await sendPanic({ owner: user.id, silent });
     setState("idle");
-    if (r.ok) {
-      const x = r.result;
-      setTracking(x.case_id);
-      toast(x.contacts_total ? `Alert sent. Responders and ${x.contacts_notified} of ${x.contacts_total} contacts have your location.` : "Alert sent to responders with your location. Add emergency contacts in Contacts.", { ms: 6000 });
-      recordClip(x.case_id);
-    } else toast("No signal. Your alert is saved and sends as soon as you're online.", { tone: "warn", ms: 7000 });
+    const notice = panicNotice(outcome);
+    setQuietNotice(silent ? notice.text : "");
+    if (!silent || outcome.error) toast(notice.text, { tone: notice.tone, ms: 6000 });
+    if (outcome.result) {
+      setTracking(outcome.result.case_id);
+      recordClip(outcome.result.case_id);
+    }
   }
 
   const imSafe = () => Alert.alert("Stop sharing your location?", "Responders keep your alert. They just stop getting your live location.", [
@@ -157,14 +164,14 @@ export default function Home() {
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 }}>
         <View style={{ width: SIZE + 110, height: SIZE + 110, alignItems: "center", justifyContent: "center" }}>
           <Breathe />
-          <Pressable onPressIn={begin} onPressOut={cancel} disabled={state !== "idle"} accessibilityRole="button" accessibilityLabel="Help. Press and hold for 3 seconds to send an alert."
+          <Pressable onPressIn={begin} onPressOut={cancel} disabled={state !== "idle" || countdown.seconds !== null} accessibilityRole="button" accessibilityLabel="Help. Press and hold for 3 seconds to send an alert."
             style={{ width: SIZE, height: SIZE, borderRadius: SIZE / 2, alignItems: "center", justifyContent: "center", overflow: "hidden", shadowColor: C.primary, shadowOpacity: C.scheme === "dark" ? 0.5 : 0.35, shadowRadius: pressing ? 26 : 20, shadowOffset: { width: 0, height: 8 }, elevation: 12, transform: [{ scale: pressing ? 0.96 : 1 }] }}>
             <Svg width={SIZE} height={SIZE} style={{ position: "absolute" }}>
               <Defs><RadialGradient id="btn" cx="38%" cy="32%" r="80%"><Stop offset="0" stopColor="#fb923c" /><Stop offset="1" stopColor={pressing ? "#c2410c" : "#ea580c"} /></RadialGradient></Defs>
               <Circle cx={SIZE / 2} cy={SIZE / 2} r={SIZE / 2} fill="url(#btn)" />
             </Svg>
             <Animated.View style={{ position: "absolute", left: 0, bottom: 0, width: "100%", height: fill, backgroundColor: "rgba(0,0,0,0.2)" }} />
-            {state === "sending" ? <ActivityIndicator size="large" color="#1A0F08" /> : (<>
+            {state === "sending" ? <><ActivityIndicator size="large" color="#1A0F08" /><Text>Sending alert...</Text></> : (<>
               <Text style={{ color: "rgba(26,15,8,0.7)", fontSize: 12, letterSpacing: 2, fontWeight: "700", marginBottom: 4 }}>HOLD TO GET</Text>
               <Text style={{ color: "#1A0F08", fontSize: 46, fontWeight: "800", letterSpacing: -0.5 }}>HELP</Text>
             </>)}
@@ -173,10 +180,11 @@ export default function Home() {
       </View>
 
       <View style={{ paddingHorizontal: 20, paddingBottom: tab + 4 }}>
+        {quietNotice ? <Text>{quietNotice}</Text> : null}
         {tracking ? (
           <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: C.card, borderRadius: 16, paddingVertical: 10, paddingLeft: 16, paddingRight: 8, marginBottom: 14 }}>
             <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: C.ok, marginRight: 10 }} />
-            <Text style={{ flex: 1, fontSize: 15, fontWeight: "500" }}>Sharing your live location</Text>
+            <Text style={{ flex: 1, fontSize: 15, fontWeight: "500" }}>Active emergency alert</Text>
             <Pressable onPress={imSafe} hitSlop={8} style={({ pressed }) => ({ paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: C.mutedBg, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}><Text style={{ fontSize: 15, fontWeight: "600", color: C.primary }}>I'm safe</Text></Pressable>
           </View>
         ) : null}
@@ -193,12 +201,12 @@ export default function Home() {
         </View>
       </View>
 
-      {state === "counting" ? (
+      {countdown.seconds !== null ? (
         <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.bg, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}>
-          <Text style={{ color: C.muted, fontSize: 17, marginBottom: 8 }}>Sending your alert in</Text>
-          <Text style={{ fontSize: 120, fontWeight: "800", color: C.primary, lineHeight: 130 }}>{count}</Text>
-          <Text style={{ color: C.muted, fontSize: 16, textAlign: "center", lineHeight: 23, marginTop: 8, marginBottom: 36 }}>Responders and your emergency contacts will get your location. Tap Cancel if this was a mistake.</Text>
-          <Pressable onPress={abort} accessibilityRole="button" style={({ pressed }) => ({ width: "100%", height: 60, borderRadius: 18, backgroundColor: C.card, alignItems: "center", justifyContent: "center", transform: [{ scale: pressed ? 0.97 : 1 }] })}><Text style={{ fontSize: 19, fontWeight: "700" }}>Cancel</Text></Pressable>
+          <Text style={{ color: C.muted, fontSize: 17, marginBottom: 8 }}>Sending your emergency alert in</Text>
+          <Text style={{ fontSize: 120, fontWeight: "800", color: C.primary, lineHeight: 130 }}>{countdown.seconds}</Text>
+          <Text style={{ color: C.muted, fontSize: 16, textAlign: "center", lineHeight: 23, marginTop: 8, marginBottom: 36 }}>Tap CANCEL to stop this alert before it is sent.</Text>
+          <Pressable onPress={abort} accessibilityRole="button" style={({ pressed }) => ({ width: "100%", height: 60, borderRadius: 18, backgroundColor: C.card, alignItems: "center", justifyContent: "center", transform: [{ scale: pressed ? 0.97 : 1 }] })}><Text style={{ fontSize: 19, fontWeight: "700" }}>CANCEL</Text></Pressable>
         </View>
       ) : null}
     </Screen>

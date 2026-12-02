@@ -1,3 +1,4 @@
+import { Linking } from "react-native";
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import * as SecureStore from "expo-secure-store";
@@ -10,9 +11,7 @@ export const TASK = "beka-live-location";
 const ACTIVE_KEY = "beka_active_case";
 const BASE = (Constants.expoConfig?.extra?.apiUrl || "").replace(/\/$/, "");
 
-TaskManager.defineTask(TASK, async ({ data, error }) => {
-  if (error || !data?.locations?.length) return;
-  const loc = data.locations[data.locations.length - 1];
+async function sharePosition(loc) {
   try {
     const token = await SecureStore.getItemAsync("beka_token");
     const caseId = await AsyncStorage.getItem(ACTIVE_KEY);
@@ -23,30 +22,71 @@ TaskManager.defineTask(TASK, async ({ data, error }) => {
       body: JSON.stringify({ case_id: caseId, location_lat: loc.coords.latitude, location_lng: loc.coords.longitude }),
     });
   } catch { /* next update retries */ }
+}
+
+TaskManager.defineTask(TASK, async ({ data, error }) => {
+  if (!error && data?.locations?.length) await sharePosition(data.locations[data.locations.length - 1]);
 });
+
+let foregroundWatch;
+let trackingVersion = 0;
+const listeners = new Set();
+export function onActiveCase(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 export const getActiveCase = () => AsyncStorage.getItem(ACTIVE_KEY);
 
+// The phone owns permission state, including one-time grants and changes made in Settings.
+export const foregroundPermission = () => Location.getForegroundPermissionsAsync();
+
+export async function enableForeground() {
+  const permission = await foregroundPermission();
+  if (permission.granted) return permission;
+  if (!permission.canAskAgain) {
+    await Linking.openSettings();
+    return permission;
+  }
+  return Location.requestForegroundPermissionsAsync();
+}
+
 export async function currentPosition(timeoutMs = 5000) {
   try {
-    const fg = await Location.requestForegroundPermissionsAsync();
+    const fg = await foregroundPermission();
     if (fg.status !== "granted") return null;
-    const last = await Location.getLastKnownPositionAsync({ maxAge: 60000 });
-    if (last) return last.coords;
-    const p = await Promise.race([
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-      new Promise((r) => setTimeout(() => r(null), timeoutMs)),
-    ]);
-    return p?.coords || null;
+    const fix = async () => {
+      const last = await Location.getLastKnownPositionAsync({ maxAge: 60000 });
+      if (last) return last.coords;
+      return (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })).coords;
+    };
+    let timer;
+    try {
+      return await Promise.race([fix(), new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+      })]);
+    } finally { clearTimeout(timer); }
   } catch { return null; }
 }
 
 export async function startTracking(caseId) {
+  const version = ++trackingVersion;
+  foregroundWatch?.remove();
+  foregroundWatch = null;
   await AsyncStorage.setItem(ACTIVE_KEY, caseId);
-  const fg = await Location.requestForegroundPermissionsAsync();
+  for (const listener of listeners) listener(caseId);
+  const fg = await foregroundPermission();
   if (fg.status !== "granted") return false;
-  const bg = await Location.requestBackgroundPermissionsAsync();
-  if (bg.status !== "granted") return false; // still updates while the app is open
+  const bg = await Location.getBackgroundPermissionsAsync();
+  if (version !== trackingVersion) return false;
+  if (bg.status !== "granted") {
+    const watch = await Location.watchPositionAsync({
+      accuracy: Location.Accuracy.High, timeInterval: 10000, distanceInterval: 10,
+    }, (loc) => { if (version === trackingVersion) sharePosition(loc); });
+    if (version !== trackingVersion) { watch.remove(); return false; }
+    foregroundWatch = watch;
+    return true;
+  }
   if (await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false)) return true;
   await Location.startLocationUpdatesAsync(TASK, {
     accuracy: Location.Accuracy.High, timeInterval: 10000, distanceInterval: 10,
@@ -57,6 +97,10 @@ export async function startTracking(caseId) {
 }
 
 export async function stopTracking() {
+  trackingVersion++;
+  foregroundWatch?.remove();
+  foregroundWatch = null;
   await AsyncStorage.removeItem(ACTIVE_KEY);
+  for (const listener of listeners) listener(null);
   if (await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false)) await Location.stopLocationUpdatesAsync(TASK);
 }

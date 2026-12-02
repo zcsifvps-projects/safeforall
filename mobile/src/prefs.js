@@ -7,7 +7,7 @@ const K_BLOCK = "beka_block_screenshots", K_CANCEL = "beka_cancel_window", K_PRI
 export const getBlockScreenshots = async () => (await AsyncStorage.getItem(K_BLOCK)) !== "0"; // on unless switched off
 export const setBlockScreenshots = (on) => AsyncStorage.setItem(K_BLOCK, on ? "1" : "0");
 // Seconds the person has to cancel after holding HELP. Protects against a child or an accidental press.
-export const getCancelWindow = async () => { const v = await AsyncStorage.getItem(K_CANCEL); return v === null ? 5 : Number(v); };
+export const getCancelWindow = async () => { const v = await AsyncStorage.getItem(K_CANCEL); return v === "5" ? 5 : 3; };
 export const setCancelWindow = (s) => AsyncStorage.setItem(K_CANCEL, String(s));
 export const primerDone = async () => (await AsyncStorage.getItem(K_PRIMER)) === "1";
 const primerListeners = new Set();

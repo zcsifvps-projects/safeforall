@@ -7,7 +7,8 @@ import * as Notifications from "expo-notifications";
 import { AuthProvider, useAuth } from "../src/auth";
 import { watchConnectivity, flushQueue } from "../src/offlineQueue";
 import { primerDone, subscribePrimer } from "../src/prefs";
-import { ToastHost } from "../src/toast";
+import { deliverPanic, panicNotice } from "../src/panic";
+import { ToastHost, toast } from "../src/toast";
 import { C, applyScheme, applyMode, loadMode, saveMode, ModeCtx } from "../src/theme";
 import { Center } from "../src/ui";
 import LockScreen from "../src/LockScreen";
@@ -52,14 +53,20 @@ function Gate() {
 
   useEffect(() => {
     if (!user) return;
-    flushQueue().catch(() => {});
-    const unsub = watchConnectivity();
+    const retry = () => flushQueue(user.id, deliverPanic, (outcome, silent) => {
+      if (silent && outcome.result) return;
+      const notice = panicNotice(outcome);
+      toast(notice.text, { tone: notice.tone });
+    }).catch(() => {});
+    retry();
+    const unsub = watchConnectivity(retry);
+    const timer = setInterval(retry, 60000);
     const sub = Notifications.addNotificationResponseReceivedListener((r) => {
       const caseId = r.notification.request.content.data?.case_id;
       if (user.role === "survivor" || user.role === "user") { if (caseId) router.push(`/case/${caseId}`); }
       else router.push("/staff");
     });
-    return () => { unsub(); sub.remove(); };
+    return () => { clearInterval(timer); unsub(); sub.remove(); };
   }, [user]);
 
   if (user && locked) return <LockScreen onUnlock={() => setLocked(false)} />;

@@ -1,7 +1,7 @@
 import express from "express";
 import { prisma } from "../db.js";
 import { requireAuth, requireRole } from "../auth.js";
-import { sendSms, normalizeZambianPhone, buildMapsLink } from "../lib/sms.js";
+import { sendSms, stripPlus, normalizeZambianPhone, buildMapsLink } from "../lib/sms.js";
 import { randomCode, rateLimit } from "../lib/security.js";
 import { alertStaff } from "../lib/dispatch.js";
 import { pushToEmails } from "../lib/push.js";
@@ -107,23 +107,32 @@ router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
     }
 
     // Messages go out only after the data is safely saved.
-    const staffResult = await alertStaff({
-      title: "PANIC ALERT",
-      body: `${newCase.case_id}${mapsLink ? ` — ${mapsLink}` : " — no GPS fix"}`,
-      type: "panic_alert", relatedCaseId: newCase.id, departmentId: newCase.department_id, urgent: true, sms: true,
-    });
-
-    const contacts = await prisma.emergencyContact.findMany({ where: { created_by: req.user.email } });
-    const smsResults = await Promise.all(contacts.map((c) =>
-      sendSms(c.phone, `EMERGENCY: ${displayName} pressed the panic button and may need help.${c.notify_location && mapsLink ? ` Location: ${mapsLink}` : ""} Please call them now.`)
-        .catch(() => ({ ok: false })),
-    ));
-
+    const [units, contacts] = await Promise.all([
+      prisma.responseUnit.findMany({
+        where: { is_active: true, on_call_status: "available" }, select: { contact_phone: true },
+      }),
+      prisma.emergencyContact.findMany({ where: { created_by: req.user.email } }),
+    ]);
+    const unitNumbers = new Set(units.map((u) => stripPlus(u.contact_phone)).filter(Boolean));
+    const locationText = mapsLink || "Location unavailable";
+    const unitMessage = `BEKA ALERT [CRITICAL]\nCase: ${newCase.case_id}\n${locationText}\nOpen app to respond immediately.`;
+    const [staffResult, unitResults, smsResults] = await Promise.all([
+      alertStaff({
+        title: "PANIC ALERT",
+        body: `${newCase.case_id}${mapsLink ? " — " + mapsLink : " — no GPS fix"}`,
+        type: "panic_alert", relatedCaseId: newCase.id, departmentId: newCase.department_id, urgent: true,
+      }),
+      Promise.all([...unitNumbers].map((phone) => sendSms(phone, unitMessage))),
+      Promise.all(contacts.map((contact) => sendSms(contact.phone,
+        `EMERGENCY ALERT: A BEKA user needs urgent help. Location: ${contact.notify_location ? locationText : "Location unavailable"}. This alert was sent via the BEKA Emergency App.`,
+      ))),
+    ]);
+    const staffNotified = staffResult.push + unitResults.filter((r) => r.ok).length;
+    const contactsNotified = smsResults.filter((r) => r.ok).length;
     res.json({
       success: true, case_id: newCase.id, case_ref: newCase.case_id, alert_id: panicAlert.id,
-      contacts_total: contacts.length, contacts_notified: smsResults.filter((r) => r.ok).length,
-      staff_notified: staffResult.push + staffResult.sms,
-      delivery: { channels_failed: staffResult.push + staffResult.sms === 0 && smsResults.every((r) => !r.ok) },
+      contacts_total: contacts.length, contacts_notified: contactsNotified, staff_notified: staffNotified,
+      delivery: { channels_failed: staffNotified + contactsNotified === 0 },
     });
   } catch (e) { next(e); }
 });

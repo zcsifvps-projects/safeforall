@@ -18,7 +18,7 @@ export function stripPlus(phone) {
 }
 
 export function buildMapsLink(lat, lng) {
-  if (lat && lng) return `https://maps.google.com/?q=${lat},${lng}`;
+  if (Number.isFinite(lat) && Number.isFinite(lng)) return `https://maps.google.com/?q=${lat},${lng}`;
   return null;
 }
 
