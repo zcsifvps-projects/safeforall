@@ -1,16 +1,4 @@
-/**
- * Generic REST API client.
- *
- * This replaces the former Base44 SDK. It exposes the exact same surface the
- * app already relies on — `apiClient.entities.<Name>.list/filter/create/...`,
- * `apiClient.auth.*`, `apiClient.functions.invoke(...)` and
- * `apiClient.integrations.Core.*` — so no calling code had to change shape.
- *
- * It talks to YOUR backend over plain HTTP/JSON. Point it at your server with
- * the `VITE_API_BASE_URL` environment variable (see `.env.example`). The
- * backend must implement the REST contract documented in
- * `backend-reference/README.md`.
- */
+/** REST client for BEKA authentication, records, functions and integrations. */
 
 import { apiConfig, getToken, setToken, clearToken } from "@/lib/app-params";
 
@@ -88,14 +76,7 @@ function makeEntity(name) {
     update: (id, data) => request("PUT", `${base}/${id}`, { body: data }),
     delete: (id) => request("DELETE", `${base}/${id}`),
 
-    /**
-     * Realtime subscription fallback.
-     *
-     * Base44 pushed live updates over a socket. Without that infrastructure we
-     * poll the collection on an interval and invoke the handler. Returns an
-     * unsubscribe function, matching the previous API. If your backend exposes
-     * websockets/SSE, swap this implementation out here — nothing else changes.
-     */
+    /** Poll recent records until the returned unsubscribe function is called. */
     subscribe: (handler, intervalMs = 15000) => {
       let stopped = false;
       const tick = async () => {
@@ -213,7 +194,7 @@ const auth = {
 
 const functions = {
   /**
-   * Invoke a backend function by name. Mirrors Base44's shape: resolves to an
+   * Invoke a backend function by name. Resolves to an
    * object whose `.data` holds the parsed JSON response body.
    */
   invoke: async (name, payload = {}) => {

@@ -1,11 +1,4 @@
-/**
- * Application configuration and auth-token storage.
- *
- * Replaces the former Base44 "app params" module. Base44 pulled an appId /
- * access_token out of the URL and its own storage keys; we now just read a
- * single API base URL from the build-time environment and keep the user's
- * bearer token in localStorage.
- */
+/** API configuration and browser token storage. */
 
 const isBrowser = typeof window !== "undefined";
 const TOKEN_KEY = "auth_token";

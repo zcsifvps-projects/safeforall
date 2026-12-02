@@ -6,7 +6,7 @@ import pluginUnusedImports from "eslint-plugin-unused-imports";
 // ESLint 10, flat config. Components used only inside JSX are not reported as unused:
 // capitalised names are skipped by the pattern below.
 export default [
-  { ignores: ["dist/**", "node_modules/**", "src/components/ui/**", "src/lib/**", "backend-reference/**"] },
+  { ignores: ["dist/**", "node_modules/**", "src/components/ui/**", "src/lib/**"] },
   {
     files: ["src/**/*.{js,jsx}"],
     ...pluginJs.configs.recommended,

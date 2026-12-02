@@ -1,65 +1,16 @@
-# BEKA Backend
+# BEKA API
 
-Node + Express + Prisma + Postgres. Implements everything the BEKA app stores:
-the 17 entities (generic CRUD with role-based access), authentication, the
-emergency/OTP/report functions, and evidence-vault file uploads.
+Express serves authentication, role-scoped records, reporting, alert handling and evidence uploads. Prisma stores application data in PostgreSQL. The health endpoint is `GET /health`.
 
-## Setup
+Follow the [root setup](../README.md#run-locally-in-wsl) for installation, migrations and startup. The server reads `backend/.env` and defaults to port 8080.
 
-```bash
-# 1. Start Postgres (from the repo root):  docker compose up -d db
-# 2. Configure env
-cp .env.example .env          # edit DATABASE_URL, JWT_SECRET, etc.
-# 3. Install + generate client
-npm install
-# 4. Create the schema
-npx prisma migrate dev --name init
-# 5. Seed an admin user + access codes + sample resources
-npm run db:seed
-# 6. Run
-npm run dev                    # http://localhost:8080
-```
+| Setting | Purpose |
+| --- | --- |
+| `DATABASE_URL`, `JWT_SECRET` | Database connection and token signing. Use at least 32 random characters for the production signing secret. |
+| `PORT`, `NODE_ENV`, `CORS_ORIGINS` | Listener port, runtime mode and comma-separated browser origins. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Delivery of email verification, password resets and staff codes. |
+| `AFRICALA_API_TOKEN`, `SMS_SENDER_ID` | SMS delivery. |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | Optional server-side AI providers. |
+| `UPLOAD_DIR` | Persistent storage for evidence files served through the API. |
 
-Default seeded admin: `admin@beka.local` / `ChangeMe123!` (override with
-`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`). **Change this before production.**
-
-## API surface
-
-- `POST /auth/register|login`, `GET/PATCH /auth/me`, `POST /auth/logout`,
-  `POST /auth/reset-password/request|/reset-password`
-- `GET|POST|PUT|DELETE /entities/:name` (+ `/entities/:name/filter`) — generic
-  CRUD for all 17 entities, scoped by role (survivors see only their own cases,
-  evidence, contacts; staff/admin see more).
-- `POST /functions/:name` — triggerEmergency, submitReport, sendOTP, verifyOTP,
-  redeemAccessCode, acknowledgeAlert, updateCaseStatus, updateLiveLocation,
-  getLivePosition, notifyEmergencyContacts, checkEscalations, sendAlertSMS,
-  testSMS, whatsappWebhook.
-- `POST /integrations/upload` — evidence/attachment upload → `{ file_url }`.
-- `POST /integrations/llm` — GBV risk assessment (returns a safe default until
-  you configure `LLM_PROVIDER`).
-
-## Integrations to configure
-
-- **SMS** (OTP + emergency alerts): set `AFRICALA_API_TOKEN` (SMSala/Africala).
-  Without it, SMS is logged and skipped so the app still runs.
-- **LLM** (optional risk scoring): set `LLM_PROVIDER` and wire the call in
-  `src/routes/integrations.js`.
-- **OAuth** (optional Google login): implement `GET /auth/oauth/:provider` in
-  `src/routes/auth.js`.
-
-## Security notes (this is a GBV safety app — please review before launch)
-
-- Access control lives in `src/policies.js` + `src/routes/entities.js`. Review it
-  against your real-world rules before going live.
-- Uploaded evidence is currently served as static files from `/uploads`. Evidence
-  is sensitive — put it behind authentication or signed URLs, and consider
-  encrypting at rest, before real users upload anything.
-- Set a strong `JWT_SECRET` and real `CORS_ORIGINS` in production.
-
-## Production
-
-```bash
-npm install
-npx prisma migrate deploy
-npm run start        # or run under pm2 / systemd
-```
+The backend runs JavaScript directly. From the project root, generate the Prisma client with `npm --workspace backend run prisma:generate` and run access-control tests with `npm --workspace backend test`. For deployment set `NODE_ENV=production`, configure the allowed origins and delivery providers, apply the checked-in migrations and start the service as described in the root guide. WhatsApp intake is disabled.

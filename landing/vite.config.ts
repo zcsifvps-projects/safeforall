@@ -4,8 +4,6 @@ import tailwindcss from "@tailwindcss/vite";
 import viteReact from "@vitejs/plugin-react";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 
-// Standard TanStack Start config (replaces the former Lovable wrapper).
-// Deploys as a Node server on a VPS via nitro's node-server preset.
 export default defineConfig({
   server: {
     port: 3000,

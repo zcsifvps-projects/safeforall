@@ -1,22 +1,12 @@
-// Public webhook for inbound WhatsApp messages from survivors.
-// Implements a conversational intake flow:
-//   greeting → incident_type → description → location → anonymous_choice → [name] → submit
-//
-// Each completed conversation creates a Case (channel="whatsapp"). Survivor phone
-// is stored masked for follow-up; raw number kept on the session only while the
-// conversation is active so we can reply.
-//
-// Compatible with Africa's Talking inbound WhatsApp + can be adapted for Meta WA Cloud API.
-// AT inbound payload (form-encoded): { from, to, text, ... }
-// Meta payload (JSON): { entry: [{ changes: [{ value: { messages: [...] } }] }] }
+# WhatsApp intake reference
 
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.32';
+The current API responds to WhatsApp intake with HTTP 501. This archived conversation flow preserves the prompts, restart and stop commands, quick report, anonymous or named report, case creation and staff notifications for future implementation.
 
-const AT_API_KEY = Deno.env.get("AT_API_KEY");
-const AT_USERNAME = Deno.env.get("AT_USERNAME");
-// Default to AT's sandbox WhatsApp number; can be overridden via env var if set
-const WA_NUMBER = (typeof Deno !== "undefined" && Deno.env.toObject?.()["AT_WA_NUMBER"]) || "+254711082000";
+The example uses a supplied record store and a reply callback. The original transport accepted Africa’s Talking form posts and Meta-shaped JSON. Replies used the Africa’s Talking WhatsApp message endpoint with the configured sender, recipient and message body. The sample is outside the application and has no network entry point.
 
+Before reconnecting this flow, verify incoming provider signatures, handle duplicate deliveries, and adapt the record fields to the current Prisma schema. In particular the quick-report branch below uses the historical status `open` and field `reporter_phone`. Review the prompts and contact numbers before use.
+
+```js
 const INCIDENT_OPTIONS = [
   { key: "1", value: "physical_violence", label: "Physical violence" },
   { key: "2", value: "sexual_violence", label: "Sexual violence" },
@@ -32,33 +22,6 @@ function maskPhone(phone) {
   if (!phone) return "ANON";
   const digits = phone.replace(/\D/g, "");
   return `WA-${digits.slice(0, 3)}***${digits.slice(-2)}`;
-}
-
-async function sendWA(toPhone, message) {
-  if (AT_USERNAME === "sandbox" || !AT_API_KEY) {
-    console.log(`[WA-SANDBOX] -> ${toPhone}: ${message}`);
-    return { ok: true, simulated: true };
-  }
-  try {
-    const res = await fetch("https://content.africastalking.com/whatsapp/message/send", {
-      method: "POST",
-      headers: {
-        "apiKey": AT_API_KEY,
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-      },
-      body: JSON.stringify({
-        username: AT_USERNAME,
-        waNumber: WA_NUMBER,
-        phoneNumber: toPhone,
-        body: { message },
-      }),
-    });
-    const text = await res.text();
-    return { ok: res.ok, body: text.slice(0, 200) };
-  } catch (e) {
-    return { ok: false, error: e.message };
-  }
 }
 
 // Parse inbound message — supports both AT (form) and Meta (JSON) shapes
@@ -109,14 +72,14 @@ function nextPrompt(step) {
   }
 }
 
-async function getOrCreateSession(base44, phone) {
-  const existing = await base44.asServiceRole.entities.WhatsAppSession.filter(
+async function getOrCreateSession(records, phone) {
+  const existing = await records.WhatsAppSession.filter(
     { phone, is_active: true },
     "-created_date",
     1
   );
   if (existing.length > 0) return existing[0];
-  return base44.asServiceRole.entities.WhatsAppSession.create({
+  return records.WhatsAppSession.create({
     phone,
     phone_masked: maskPhone(phone),
     step: "greeting",
@@ -125,7 +88,7 @@ async function getOrCreateSession(base44, phone) {
   });
 }
 
-async function submitCase(base44, session) {
+async function submitCase(records, session) {
   const masked = session.phone_masked;
   const d = session.draft || {};
   const year = new Date().getFullYear();
@@ -133,10 +96,10 @@ async function submitCase(base44, session) {
   const caseRef = `GBV-${year}-${rand}`;
 
   // Find a default response unit
-  const units = await base44.asServiceRole.entities.ResponseUnit.filter({ is_active: true }, "-created_date", 1);
+  const units = await records.ResponseUnit.filter({ is_active: true }, "-created_date", 1);
   const unit = units[0];
 
-  const newCase = await base44.asServiceRole.entities.Case.create({
+  const newCase = await records.Case.create({
     case_id: caseRef,
     incident_type: d.incident_type || "other",
     description: d.description || "(no description)",
@@ -152,7 +115,7 @@ async function submitCase(base44, session) {
     assigned_unit_name: unit?.name || null,
   });
 
-  await base44.asServiceRole.entities.CaseUpdate.create({
+  await records.CaseUpdate.create({
     case_id: newCase.id,
     update_type: "status_change",
     note: `Report received via WhatsApp from ${masked}.`,
@@ -162,11 +125,11 @@ async function submitCase(base44, session) {
 
   // Notify responders + admins (in-app)
   const [responders, admins] = await Promise.all([
-    base44.asServiceRole.entities.User.filter({ role: "responder" }),
-    base44.asServiceRole.entities.User.filter({ role: "admin" }),
+    records.User.filter({ role: "responder" }),
+    records.User.filter({ role: "admin" }),
   ]);
   for (const u of [...responders, ...admins]) {
-    await base44.asServiceRole.entities.Notification.create({
+    await records.Notification.create({
       recipient_email: u.email,
       title: `📱 New WhatsApp report`,
       body: `Case ${caseRef} from ${masked}. ${(d.incident_type || "other").replace(/_/g, " ")}.`,
@@ -175,7 +138,7 @@ async function submitCase(base44, session) {
     });
   }
 
-  await base44.asServiceRole.entities.WhatsAppSession.update(session.id, {
+  await records.WhatsAppSession.update(session.id, {
     step: "submitted",
     is_active: false,
     linked_case_id: newCase.id,
@@ -184,10 +147,8 @@ async function submitCase(base44, session) {
   return caseRef;
 }
 
-Deno.serve(async (req) => {
+async function handleInbound(req, records, sendWA) {
   try {
-    const base44 = createClientFromRequest(req);
-
     if (req.method === "GET") {
       // Webhook verification (Meta-style)
       const url = new URL(req.url);
@@ -208,7 +169,7 @@ Deno.serve(async (req) => {
       const year = new Date().getFullYear();
       const rand = Math.floor(1000 + Math.random() * 9000);
       const caseRef = `GBV-${year}-${rand}`;
-      const newCase = await base44.asServiceRole.entities.Case.create({
+      const newCase = await records.Case.create({
         case_id: caseRef,
         incident_type: "other",
         status: "open",
@@ -221,11 +182,11 @@ Deno.serve(async (req) => {
       return Response.json({ ok: true, reported: newCase.case_id });
     }
 
-    const session = await getOrCreateSession(base44, from);
+    const session = await getOrCreateSession(records, from);
 
     // Restart command
     if (lower === "help" || lower === "restart") {
-      await base44.asServiceRole.entities.WhatsAppSession.update(session.id, {
+      await records.WhatsAppSession.update(session.id, {
         step: "incident_type",
         draft: {},
       });
@@ -233,7 +194,7 @@ Deno.serve(async (req) => {
       return Response.json({ ok: true, action: "restart" });
     }
     if (lower === "stop") {
-      await base44.asServiceRole.entities.WhatsAppSession.update(session.id, { is_active: false });
+      await records.WhatsAppSession.update(session.id, { is_active: false });
       await sendWA(from, "You've ended the session. Reply anytime to start again. Stay safe. 🙏");
       return Response.json({ ok: true, action: "stop" });
     }
@@ -243,7 +204,7 @@ Deno.serve(async (req) => {
 
     // First contact → send greeting and move to incident_type
     if (step === "greeting") {
-      await base44.asServiceRole.entities.WhatsAppSession.update(session.id, { step: "incident_type" });
+      await records.WhatsAppSession.update(session.id, { step: "incident_type" });
       await sendWA(from, greeting);
       return Response.json({ ok: true, step: "incident_type" });
     }
@@ -256,7 +217,7 @@ Deno.serve(async (req) => {
       }
       draft.incident_type = opt.value;
       step = "description";
-      await base44.asServiceRole.entities.WhatsAppSession.update(session.id, { step, draft });
+      await records.WhatsAppSession.update(session.id, { step, draft });
       await sendWA(from, nextPrompt(step));
       return Response.json({ ok: true, step });
     }
@@ -264,7 +225,7 @@ Deno.serve(async (req) => {
     if (step === "description") {
       draft.description = text.slice(0, 2000);
       step = "location";
-      await base44.asServiceRole.entities.WhatsAppSession.update(session.id, { step, draft });
+      await records.WhatsAppSession.update(session.id, { step, draft });
       await sendWA(from, nextPrompt(step));
       return Response.json({ ok: true, step });
     }
@@ -272,7 +233,7 @@ Deno.serve(async (req) => {
     if (step === "location") {
       draft.location = text.slice(0, 500);
       step = "anonymous_choice";
-      await base44.asServiceRole.entities.WhatsAppSession.update(session.id, { step, draft });
+      await records.WhatsAppSession.update(session.id, { step, draft });
       await sendWA(from, nextPrompt(step));
       return Response.json({ ok: true, step });
     }
@@ -280,15 +241,15 @@ Deno.serve(async (req) => {
     if (step === "anonymous_choice") {
       if (lower === "1") {
         draft.is_anonymous = true;
-        const updated = await base44.asServiceRole.entities.WhatsAppSession.update(session.id, { step: "anonymous_choice", draft });
-        const caseRef = await submitCase(base44, { ...updated, draft });
+        const updated = await records.WhatsAppSession.update(session.id, { step: "anonymous_choice", draft });
+        const caseRef = await submitCase(records, { ...updated, draft });
         await sendWA(from, `✅ Your report has been received.\n\nCase reference: *${caseRef}*\n\nA responder will follow up. If you are in immediate danger, call *116* (VSU hotline) or *991*.`);
         return Response.json({ ok: true, submitted: caseRef });
       }
       if (lower === "2") {
         draft.is_anonymous = false;
         step = "name";
-        await base44.asServiceRole.entities.WhatsAppSession.update(session.id, { step, draft });
+        await records.WhatsAppSession.update(session.id, { step, draft });
         await sendWA(from, nextPrompt(step));
         return Response.json({ ok: true, step });
       }
@@ -298,8 +259,8 @@ Deno.serve(async (req) => {
 
     if (step === "name") {
       draft.name = text.slice(0, 100);
-      const updated = await base44.asServiceRole.entities.WhatsAppSession.update(session.id, { step: "name", draft });
-      const caseRef = await submitCase(base44, { ...updated, draft });
+      const updated = await records.WhatsAppSession.update(session.id, { step: "name", draft });
+      const caseRef = await submitCase(records, { ...updated, draft });
       await sendWA(from, `✅ Thank you, ${draft.name}. Your report has been received.\n\nCase reference: *${caseRef}*\n\nA responder will follow up. If you are in immediate danger, call *116* (VSU hotline) or *991*.`);
       return Response.json({ ok: true, submitted: caseRef });
     }
@@ -311,4 +272,6 @@ Deno.serve(async (req) => {
     console.error("whatsappWebhook error:", error.message, error.stack);
     return Response.json({ error: error.message }, { status: 500 });
   }
-});
+}
+
+```
