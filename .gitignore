@@ -1,0 +1,21 @@
+node_modules/
+dist/
+.output/
+.nitro/
+.tanstack/
+uploads/
+*.log
+.env
+.env.local
+.DS_Store
+*.bak
+.expo/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Environment files
+.env.*
+!.env.example
+docs/BEKA-MEMORY.md

@@ -1,0 +1,32 @@
+{
+  "name": "beka-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate deploy",
+    "prisma:migrate:dev": "prisma migrate dev",
+    "db:seed": "node prisma/seed.js",
+    "postinstall": "prisma generate",
+    "test": "node --test test/rbac.test.js",
+    "db:seed:resources": "node prisma/seed-resources.js"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.1.0",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "file-type": "^22.3.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.1",
+    "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "prisma": "^6.1.0"
+  }
+}

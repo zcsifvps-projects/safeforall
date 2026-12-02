@@ -1,0 +1,136 @@
+{
+  "expo": {
+    "name": "BEKA",
+    "slug": "beka",
+    "scheme": "beka",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0a0200"
+    },
+    "ios": {
+      "bundleIdentifier": "online.safe4all.beka",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "BEKA uses your location to send help to the right place when you press the panic button.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "While a panic alert is active, BEKA keeps sharing your location with responders even if the screen is off.",
+        "NSPhotoLibraryUsageDescription": "Choose photos to keep as private evidence.",
+        "NSCameraUsageDescription": "Take photos to keep as private evidence.",
+        "UIBackgroundModes": [
+          "location"
+        ],
+        "NSMicrophoneUsageDescription": "Only if you turn it on in Safety settings: BEKA records a short audio clip when you press panic and saves it privately.",
+        "NSFaceIDUsageDescription": "Unlock BEKA with Face ID.",
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1",
+              "0A2A.1",
+              "3B52.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "35F9.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "E174.1",
+              "85F4.1"
+            ]
+          }
+        ]
+      }
+    },
+    "android": {
+      "package": "online.safe4all.beka",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#f05a08"
+      },
+      "permissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ],
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.READ_CONTACTS",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "locationAlwaysAndWhenInUsePermission": "While a panic alert is active, BEKA keeps sharing your location with responders even if the screen is off."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#e11d48"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos to keep as private evidence.",
+          "cameraPermission": "Take photos to keep as private evidence."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Only if you turn it on in Safety settings: BEKA records a short audio clip when you press panic and saves it privately."
+        }
+      ],
+      "expo-local-authentication",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "BEKA only opens your contacts when you choose someone to add as an emergency contact."
+        }
+      ]
+    ],
+    "extra": {
+      "apiUrl": "https://fate-inspired-com-seen.trycloudflare.com",
+      "eas": {
+        "projectId": "74ebbeb8-4b16-4975-ab98-ac1a4ee56ffb"
+      },
+      "router": {}
+    },
+    "owner": "hs01"
+  }
+}

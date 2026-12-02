@@ -1,0 +1,86 @@
+import "../src/location"; // registers the background-location task at startup
+import React, { useEffect, useRef, useState } from "react";
+import { AppState, View, useColorScheme } from "react-native";
+import { Stack, useRouter, useSegments } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import * as Notifications from "expo-notifications";
+import { AuthProvider, useAuth } from "../src/auth";
+import { watchConnectivity, flushQueue } from "../src/offlineQueue";
+import { primerDone, subscribePrimer } from "../src/prefs";
+import { ToastHost } from "../src/toast";
+import { C, applyScheme, applyMode, loadMode, saveMode, ModeCtx } from "../src/theme";
+import { Center } from "../src/ui";
+import LockScreen from "../src/LockScreen";
+import { lockEnabled } from "../src/lock";
+import { ActivityIndicator } from "react-native";
+
+function Gate() {
+  const { user, loading } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+  const [locked, setLocked] = useState(false);
+  const [primer, setPrimer] = useState(null); // has the location permission screen been shown?
+  const leftAt = useRef(0);
+  useEffect(() => { if (user) primerDone().then(setPrimer); else setPrimer(null); }, [user?.id]);
+  useEffect(() => subscribePrimer(() => setPrimer(true)), []);
+
+  // App lock: lock on start and after 30 seconds in the background.
+  useEffect(() => {
+    if (!user) { setLocked(false); return; }
+    lockEnabled().then((on) => on && setLocked(true));
+    const sub = AppState.addEventListener("change", async (st) => {
+      if (st === "background") leftAt.current = Date.now();
+      else if (st === "active" && leftAt.current && Date.now() - leftAt.current > 30000 && (await lockEnabled())) setLocked(true);
+    });
+    return () => sub.remove();
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (loading) return;
+    const group = segments[0];
+    const inAuth = group === "login" || group === "register" || group === "verify" || group === "forgot";
+    if (group === "decoy") return;
+    // Staff (responders, admins, super admins) have their own account from their administrator.
+    // They never see the survivor terms screen, the location screen or emergency-contact setup.
+    const staff = user && (user.role === "super_admin" || user.role === "admin" || user.role === "responder");
+    if (user && !staff && !user.consent_at && group !== "consent") { router.replace("/consent"); return; }
+    if (user && !staff && primer === null) return; // still checking
+    if (user && !staff && primer === false && group !== "permissions") { router.replace("/permissions"); return; }
+    if (!user && !inAuth) router.replace("/login");
+    else if (user && (inAuth || (group === "consent" && user.consent_at))) router.replace(staff ? "/staff" : "/(tabs)");
+  }, [user, loading, segments, primer]);
+
+  useEffect(() => {
+    if (!user) return;
+    flushQueue().catch(() => {});
+    const unsub = watchConnectivity();
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
+      const caseId = r.notification.request.content.data?.case_id;
+      if (user.role === "survivor" || user.role === "user") { if (caseId) router.push(`/case/${caseId}`); }
+      else router.push("/staff");
+    });
+    return () => { unsub(); sub.remove(); };
+  }, [user]);
+
+  if (user && locked) return <LockScreen onUnlock={() => setLocked(false)} />;
+  if (loading) return <Center><ActivityIndicator color={C.primary} size="large" /></Center>;
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }} />;
+}
+
+export default function Root() {
+  const [mode, setModeState] = useState(null);
+  useEffect(() => { loadMode().then((m) => { applyMode(m); setModeState(m); }); }, []);
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  applyScheme(scheme);
+  const setMode = (m) => { saveMode(m); applyMode(m); setModeState(m); };
+  if (mode === null) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
+  return (
+    <ModeCtx.Provider value={{ mode, setMode, scheme }}>
+      <AuthProvider>
+        <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+        <Gate key={scheme} />
+        <ToastHost />
+      </AuthProvider>
+    </ModeCtx.Provider>
+  );
+}

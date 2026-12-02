@@ -1,0 +1,55 @@
+import Constants from "expo-constants";
+import * as SecureStore from "expo-secure-store";
+
+const BASE = (Constants.expoConfig?.extra?.apiUrl || "").replace(/\/$/, "");
+const KEY = "beka_token";
+let token = null;
+let onUnauthorized = () => {};
+
+export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
+export const loadToken = async () => (token = await SecureStore.getItemAsync(KEY));
+export const getToken = () => token;
+export async function setToken(t) {
+  token = t;
+  if (t) await SecureStore.setItemAsync(KEY, t); else await SecureStore.deleteItemAsync(KEY);
+}
+
+export class ApiError extends Error {
+  constructor(message, status) { super(message); this.status = status; }
+}
+
+export async function api(method, path, body, { form, timeout = 15000 } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  try {
+    const headers = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (body && !form) headers["Content-Type"] = "application/json";
+    const res = await fetch(`${BASE}${path}`, { method, headers, body: form ? body : body ? JSON.stringify(body) : undefined, signal: ctrl.signal });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { /* non-JSON */ }
+    if (!res.ok) {
+      if (res.status === 401 && token) onUnauthorized();
+      throw new ApiError(data?.message || data?.error || `Request failed (${res.status})`, res.status);
+    }
+    return data;
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    const err = new ApiError("No connection", 0); err.network = true; throw err;
+  } finally { clearTimeout(timer); }
+}
+
+// Evidence files are private: ask the server for a short-lived signed link first.
+export async function signedFileUrl(fileUrl) {
+  const r = await api("POST", "/integrations/file-link", { file_url: fileUrl });
+  return `${BASE}${r.url}`; // works for https://host/api and for a bare tunnel URL
+}
+
+export const entity = (name) => ({
+  list: (sort = "-created_date", limit = 100) => api("GET", `/entities/${name}?sort=${encodeURIComponent(sort)}&limit=${limit}`),
+  filter: (where, sort = "-created_date", limit = 100) => api("GET", `/entities/${name}/filter?where=${encodeURIComponent(JSON.stringify(where))}&sort=${encodeURIComponent(sort)}&limit=${limit}`),
+  create: (d) => api("POST", `/entities/${name}`, d),
+  update: (id, d) => api("PUT", `/entities/${name}/${id}`, d),
+  remove: (id) => api("DELETE", `/entities/${name}/${id}`),
+});

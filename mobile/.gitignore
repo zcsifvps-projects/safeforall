@@ -1,0 +1,7 @@
+node_modules/
+.expo/
+dist/
+*.keystore
+*.jks
+*.p12
+.env

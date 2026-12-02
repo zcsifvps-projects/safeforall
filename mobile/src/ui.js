@@ -1,0 +1,273 @@
+// Shared UI kit. Warm neutrals, one orange accent, the system font, large titles, grouped lists
+// and bottom sheets. Every screen builds on these.
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { View, Text as RNText, TextInput, Pressable, ScrollView, ActivityIndicator, StyleSheet, KeyboardAvoidingView, Platform, RefreshControl, Dimensions, Modal, Animated, Keyboard } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Path } from "react-native-svg";
+import { ChevronLeft, ChevronRight, ShieldCheck, Eye, EyeOff, Inbox, X } from "lucide-react-native";
+import { C, B, S, E } from "./theme";
+
+// Space the floating tab bar takes at the bottom. Set by the tabs layout, 0 elsewhere.
+export const TabInset = createContext(0);
+
+export function Text({ style, ...p }) {
+  return <RNText maxFontSizeMultiplier={1.3} {...p} style={[{ color: C.text }, style]} />;
+}
+
+// Large title on the page, like iOS. Pass back for pages you open from another page.
+export function Screen({ title, subtitle, back, right, children, scroll = true, pad = true, bg, onRefresh, refreshing = false, scrollEnabled = true }) {
+  const ins = useSafeAreaInsets(); const router = useRouter(); const tab = useContext(TabInset);
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)"));
+  const top = (
+    <View style={{ paddingTop: ins.top + 6, paddingHorizontal: S.pad }}>
+      {back || right ? (
+        <View style={{ height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          {back ? <Pressable onPress={goBack} accessibilityLabel="Back" hitSlop={8} style={({ pressed }) => ({ width: 44, height: 44, marginLeft: -12, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}><ChevronLeft size={30} color={C.primary} /></Pressable> : <View />}
+          {right || null}
+        </View>
+      ) : null}
+      {title ? (
+        <View style={{ paddingTop: back || right ? 2 : 10, paddingBottom: 14 }}>
+          <Text style={{ fontSize: 32, fontWeight: "700", letterSpacing: -0.7, lineHeight: 38 }}>{title}</Text>
+          {subtitle ? <Text style={{ color: C.muted, fontSize: 16, lineHeight: 22, marginTop: 4 }}>{subtitle}</Text> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+  return (
+    <View style={{ flex: 1, backgroundColor: bg || C.bg }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        {scroll ? (
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} scrollEnabled={scrollEnabled}
+            contentContainerStyle={{ paddingBottom: 28 + tab + (tab ? 0 : ins.bottom) }}
+            refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} /> : undefined}>
+            {top}
+            <View style={pad ? { paddingHorizontal: S.pad } : undefined}>{children}</View>
+          </ScrollView>
+        ) : (<>{top}<View style={[{ flex: 1 }, pad && { paddingHorizontal: S.pad }]}>{children}</View></>)}
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+export const H1 = ({ children, style }) => <Text style={[{ fontSize: 22, fontWeight: "700", letterSpacing: -0.4, marginBottom: 6 }, style]}>{children}</Text>;
+export const P = ({ children, style }) => <Text style={[{ color: C.muted, fontSize: 15, lineHeight: 22, marginBottom: 14 }, style]}>{children}</Text>;
+export const Label = ({ children, style }) => <Text style={[{ fontSize: 13, fontWeight: "600", color: C.muted, marginBottom: 6, marginLeft: 2 }, style]}>{children}</Text>;
+export const Err = ({ children, dark }) => (children ? <Text style={{ color: dark ? "#f87171" : C.dangerText, fontSize: 14, marginBottom: 10 }}>{children}</Text> : null);
+export const SectionLabel = ({ children }) => <Text style={{ fontSize: 13, fontWeight: "600", color: C.muted, marginBottom: 8, marginLeft: 6, textTransform: "uppercase", letterSpacing: 0.6 }}>{children}</Text>;
+
+// Surfaces separate by shade, not by borders.
+export const Card = ({ children, style }) => <View style={[{ backgroundColor: C.card, borderRadius: 20, padding: 16, marginBottom: 12 }, style]}>{children}</View>;
+
+// A rounded list with hairline dividers. Rows go inside.
+export function Group({ title, footer, children, style }) {
+  const kids = React.Children.toArray(children).filter(Boolean);
+  return (
+    <View style={[{ marginBottom: 24 }, style]}>
+      {title ? <SectionLabel>{title}</SectionLabel> : null}
+      <View style={{ backgroundColor: C.card, borderRadius: 20, overflow: "hidden" }}>
+        {kids.map((k, i) => (<View key={i}>{k}{i < kids.length - 1 ? <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: C.border, marginLeft: 16 }} /> : null}</View>))}
+      </View>
+      {footer ? <Text style={{ color: C.muted, fontSize: 13, lineHeight: 18, marginTop: 8, marginHorizontal: 6 }}>{footer}</Text> : null}
+    </View>
+  );
+}
+export function Row({ icon: Icon, title, sub, value, onPress, right, danger, chevron, leading }) {
+  const body = (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 14, minHeight: 56 }}>
+      {leading || (Icon ? <Icon size={22} color={danger ? C.dangerText : C.primary} /> : null)}
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 17, color: danger ? C.dangerText : C.text }} numberOfLines={2}>{title}</Text>
+        {sub ? <Text style={{ fontSize: 14, color: C.muted, marginTop: 2, lineHeight: 19 }} numberOfLines={2}>{sub}</Text> : null}
+      </View>
+      {value ? <Text style={{ color: C.muted, fontSize: 16 }}>{value}</Text> : null}
+      {right || null}
+      {chevron !== false && onPress && !right ? <ChevronRight size={20} color={C.muted} /> : null}
+    </View>
+  );
+  return onPress ? <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ backgroundColor: pressed ? C.mutedBg : "transparent" })}>{body}</Pressable> : body;
+}
+
+export function Input({ label, style, ...props }) {
+  return (
+    <View style={{ marginBottom: 14 }}>
+      {label ? <Label>{label}</Label> : null}
+      <TextInput placeholderTextColor={C.muted} autoCapitalize="none" selectionColor={C.primary} {...props}
+        style={[{ backgroundColor: C.input, color: C.text, borderRadius: 14, paddingHorizontal: 16, height: 52, fontSize: 17 },
+          props.multiline && { minHeight: 120, height: undefined, paddingTop: 14, textAlignVertical: "top" }, style]} />
+    </View>
+  );
+}
+
+export function Btn({ title, onPress, kind = "primary", busy, disabled, style, icon }) {
+  const bg = kind === "primary" ? C.primary : kind === "danger" ? C.dangerBg : C.mutedBg;
+  const color = kind === "primary" || kind === "danger" ? "#fff" : kind === "ghost" ? C.text : C.text;
+  return (
+    <Pressable onPress={onPress} disabled={busy || disabled} accessibilityRole="button"
+      style={({ pressed }) => [{ height: 52, borderRadius: 14, backgroundColor: bg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 10, opacity: disabled ? 0.45 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }, style]}>
+      {busy ? <ActivityIndicator color={color} /> : (<>{icon}<Text style={{ color, fontWeight: "600", fontSize: 17 }}>{title}</Text></>)}
+    </Pressable>
+  );
+}
+
+export function Chips({ options, value, onChange, labels = {} }) {
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
+      {options.map((o) => {
+        const on = value === o;
+        return (<Pressable key={o} onPress={() => onChange(o)} style={({ pressed }) => ({ paddingHorizontal: 16, height: 40, borderRadius: 20, justifyContent: "center", backgroundColor: on ? C.primary : C.mutedBg, transform: [{ scale: pressed ? 0.97 : 1 }] })}><Text style={{ color: on ? "#fff" : C.text, fontSize: 15, fontWeight: "500" }}>{labels[o] || o.replace(/_/g, " ")}</Text></Pressable>);
+      })}
+    </View>
+  );
+}
+
+// iOS-style segmented control: [[key, label], ...]
+export function Segmented({ options, value, onChange }) {
+  return (
+    <View style={{ flexDirection: "row", backgroundColor: C.mutedBg, borderRadius: 12, padding: 3 }}>
+      {options.map(([k, l]) => {
+        const on = value === k;
+        return (<Pressable key={k} onPress={() => onChange(k)} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ flex: 1, height: 38, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: on ? C.card : "transparent" }}><Text style={{ fontSize: 15, fontWeight: on ? "600" : "500", color: on ? C.text : C.muted }}>{l}</Text></Pressable>);
+      })}
+    </View>
+  );
+}
+
+// Bottom sheet. Slides up in 260ms on the iOS drawer curve and leaves faster than it arrives.
+export function Sheet({ visible, onClose, title, children }) {
+  const ins = useSafeAreaInsets();
+  const y = useRef(new Animated.Value(900)).current; const op = useRef(new Animated.Value(0)).current;
+  const [mounted, setMounted] = useState(visible);
+  // A Modal is its own window, so the phone doesn't move it above the keyboard. We lift it ourselves.
+  const [kb, setKb] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (e) => setKb(e.endCoordinates?.height || 0));
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setKb(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  useEffect(() => {
+    if (visible) {
+      setMounted(true);
+      Animated.parallel([Animated.timing(y, { toValue: 0, duration: 260, easing: E.drawer, useNativeDriver: true }), Animated.timing(op, { toValue: 1, duration: 200, useNativeDriver: true })]).start();
+    } else if (mounted) {
+      Animated.parallel([Animated.timing(y, { toValue: 900, duration: 200, easing: E.out, useNativeDriver: true }), Animated.timing(op, { toValue: 0, duration: 160, useNativeDriver: true })]).start(() => setMounted(false));
+    }
+  }, [visible]);
+  if (!mounted) return null;
+  return (
+    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <View style={{ flex: 1, justifyContent: "flex-end" }}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.scrim, opacity: op }]}><Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" /></Animated.View>
+        <View>
+          <Animated.View style={{ transform: [{ translateY: y }], backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: Math.min(Dimensions.get("window").height * 0.9, Dimensions.get("window").height - kb - ins.top - 16), paddingBottom: kb ? kb + 8 : ins.bottom + 12 }}>
+            <View style={{ alignItems: "center", paddingTop: 8 }}><View style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: C.border }} /></View>
+            <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6 }}>
+              <Text style={{ flex: 1, fontSize: 22, fontWeight: "700", letterSpacing: -0.4 }}>{title}</Text>
+              <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close" style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: C.mutedBg, alignItems: "center", justifyContent: "center" }}><X size={16} color={C.muted} /></Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 10 }}>{children}</ScrollView>
+          </Animated.View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+export const Center = ({ children }) => <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: C.bg }}>{children}</View>;
+
+// Status shown as a coloured dot and plain text. No pills.
+const DOT = { blue: "#3b82f6", purple: "#a855f7", orange: "#f97316", green: "#22c55e", gray: "#9ca3af", yellow: "#eab308", red: "#ef4444" };
+export function Badge({ label, tone = "gray", style }) {
+  return (
+    <View style={[{ flexDirection: "row", alignItems: "center", gap: 6 }, style]}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: DOT[tone] || DOT.gray }} />
+      <Text style={{ color: C.muted, fontSize: 14, fontWeight: "500" }}>{label}</Text>
+    </View>
+  );
+}
+const STATUS = { reported: ["Reported", "blue"], received: ["Received", "blue"], assigned: ["Assigned", "purple"], dispatched: ["Dispatched", "orange"], acknowledged: ["Acknowledged", "orange"], in_progress: ["In progress", "orange"], escalated: ["Escalated", "red"], resolved: ["Resolved", "green"], closed: ["Closed", "gray"] };
+const RISK = { low: ["Low risk", "green"], medium: ["Medium risk", "yellow"], high: ["High risk", "orange"], critical: ["Critical", "red"] };
+export const StatusBadge = ({ status }) => { const [l, t] = STATUS[status] || [String(status || "Reported").replace(/_/g, " "), "gray"]; return <Badge label={l} tone={t} />; };
+export const RiskBadge = ({ level }) => { const [l, t] = RISK[level] || RISK.medium; return <Badge label={l} tone={t} />; };
+
+export function EmptyState({ icon: Icon = Inbox, title, description, children }) {
+  return (
+    <View style={{ alignItems: "center", paddingVertical: 48, paddingHorizontal: 16 }}>
+      <Icon size={36} color={C.muted} strokeWidth={1.5} />
+      <Text style={{ fontSize: 18, fontWeight: "600", marginTop: 14 }}>{title}</Text>
+      {description ? <Text style={{ color: C.muted, fontSize: 15, textAlign: "center", marginTop: 4, maxWidth: 280, lineHeight: 21 }}>{description}</Text> : null}
+      {children ? <View style={{ marginTop: 16 }}>{children}</View> : null}
+    </View>
+  );
+}
+
+// ------------------------------------------------------------------------------------------
+// Auth screens (login, register, verify, forgot): dark brown gradient, orange wave header.
+export function AuthShell({ title = "Welcome to BEKA", subtitle = "Your safety, your power", children, compact }) {
+  const ins = useSafeAreaInsets(); const h = Math.max(160, Dimensions.get("window").height * (compact ? 0.17 : 0.22));
+  return (
+    <LinearGradient colors={[B.authBg, B.authBg2]} style={{ flex: 1 }}>
+      <StatusBar style="light" />
+      <View style={{ height: h + ins.top * 0.4 }}>
+        <LinearGradient colors={[B.accent2, B.accent]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", paddingTop: ins.top, paddingBottom: 24 }}>
+          <ShieldCheck size={32} color="#fff" strokeWidth={1.8} />
+          <Text style={{ color: "#fff", fontWeight: "700", fontSize: 19, marginTop: 10, letterSpacing: -0.3 }}>{title}</Text>
+          <Text style={{ color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 3 }}>{subtitle}</Text>
+        </LinearGradient>
+        <Svg viewBox="0 0 375 80" preserveAspectRatio="none" style={{ position: "absolute", bottom: -1, left: 0, width: "100%", height: 80 }}>
+          <Path d="M0 40 C 70 80, 150 80, 210 50 C 270 20, 330 20, 375 45 L 375 80 L 0 80 Z" fill={B.authBg} opacity={0.5} />
+          <Path d="M0 55 C 80 90, 160 70, 230 55 C 300 40, 340 50, 375 60 L 375 80 L 0 80 Z" fill={B.authBg} />
+        </Svg>
+      </View>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 28, paddingTop: 16, paddingBottom: 32 + ins.bottom, width: "100%", maxWidth: 440, alignSelf: "center" }}>{children}</ScrollView>
+      </KeyboardAvoidingView>
+    </LinearGradient>
+  );
+}
+export const AuthH = ({ children }) => <Text style={{ color: "#fff", fontSize: 21, fontWeight: "700", marginBottom: 4 }}>{children}</Text>;
+export const AuthP = ({ children, style }) => <Text style={[{ color: "rgba(255,255,255,0.4)", fontSize: 14, marginBottom: 20 }, style]}>{children}</Text>;
+export const AuthLink = ({ children, onPress, style }) => <Text onPress={onPress} style={[{ color: B.accent, fontWeight: "600", fontSize: 13 }, style]}>{children}</Text>;
+
+export function DInput({ label, secure, style, ...props }) {
+  const [show, setShow] = React.useState(false); const [focus, setFocus] = React.useState(false);
+  return (
+    <View style={{ marginBottom: 12 }}>
+      {label ? <Text style={{ color: "rgba(255,255,255,0.45)", fontSize: 12, fontWeight: "500", marginBottom: 6 }}>{label}</Text> : null}
+      <View>
+        <TextInput placeholderTextColor="rgba(255,255,255,0.3)" autoCapitalize="none" selectionColor={B.accent} secureTextEntry={secure && !show} {...props}
+          onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
+          style={[{ height: 48, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.07)", borderWidth: 1, borderColor: focus ? B.accent : "rgba(255,255,255,0.12)", color: "#fff", fontSize: 15, paddingHorizontal: 16, paddingRight: secure ? 44 : 16 }, style]} />
+        {secure ? <Pressable onPress={() => setShow(!show)} hitSlop={8} accessibilityLabel={show ? "Hide password" : "Show password"} style={{ position: "absolute", right: 0, top: 0, width: 44, height: 48, alignItems: "center", justifyContent: "center" }}>{show ? <EyeOff size={16} color="rgba(255,255,255,0.35)" /> : <Eye size={16} color="rgba(255,255,255,0.35)" />}</Pressable> : null}
+      </View>
+    </View>
+  );
+}
+
+// The orange gradient call-to-action used across the PWA's auth flow.
+export function HeroBtn({ title, onPress, busy, disabled, icon, right, style }) {
+  return (
+    <Pressable onPress={onPress} disabled={busy || disabled} accessibilityRole="button" style={({ pressed }) => [{ marginBottom: 12, opacity: disabled ? 0.5 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }, style]}>
+      <LinearGradient colors={[B.accent, B.accent2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+        style={{ height: 52, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: right ? "flex-start" : "center", gap: 12, paddingHorizontal: 18, shadowColor: B.accent, shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 8 }}>
+        {busy ? <ActivityIndicator color="#fff" /> : (<>{icon}<Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>{title}</Text>{right ? <View style={{ marginLeft: "auto", opacity: 0.7 }}>{right}</View> : null}</>)}
+      </LinearGradient>
+    </Pressable>
+  );
+}
+
+export function timeAgo(d) {
+  const s = Math.max(1, Math.round((Date.now() - new Date(d).getTime()) / 1000));
+  if (s < 60) return "just now"; if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`; return `${Math.round(s / 86400)} d ago`;
+}
+// Round avatar with the first letter, as in the PWA's top bar.
+export const Avatar = ({ name = "U", size = 40 }) => (
+  <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "rgba(225,85,25,0.12)", alignItems: "center", justifyContent: "center" }}>
+    <Text style={{ color: C.primary, fontWeight: "700", fontSize: size * 0.4 }}>{String(name).charAt(0).toUpperCase()}</Text>
+  </View>
+);
+
