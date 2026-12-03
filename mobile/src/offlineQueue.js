@@ -4,6 +4,8 @@ import { api, getToken } from "./api";
 
 const KEY = "beka_queue";
 const read = async () => JSON.parse((await AsyncStorage.getItem(KEY)) || "[]");
+// Serialize storage edits so a reconnect cannot overwrite a newly queued report.
+// Keep network retries on a separate chain so a slow request does not block saving.
 let writes = Promise.resolve();
 let drain = Promise.resolve();
 

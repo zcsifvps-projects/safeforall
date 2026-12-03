@@ -127,6 +127,8 @@ router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
         `EMERGENCY ALERT: A BEKA user needs urgent help. Location: ${contact.notify_location ? locationText : "Location unavailable"}. This alert was sent via the BEKA Emergency App.`,
       ))),
     ]);
+    // These counts reflect successful provider requests. Handset delivery and a
+    // responder acknowledging the case are separate events.
     const staffNotified = staffResult.push + unitResults.filter((r) => r.ok).length;
     const contactsNotified = smsResults.filter((r) => r.ok).length;
     res.json({
