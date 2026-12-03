@@ -1,12 +1,18 @@
-# BEKA · Safe4All
+# BEKA — Safe4All
 
-BEKA is a gender-based violence reporting and response platform for Zambia. A survivor can request emergency help, submit a report, manage trusted contacts, or share evidence. Staff use a departmental console to acknowledge alerts, assign cases, communicate with survivors and record progress.
+### Gender-Based Violence Reporting and Response Platform for Zambia
 
-**Release checkpoint · 3 December 2026.** This handover accompanies the application changes last confirmed on GitHub at `a2057eb`. The source is ready for final testing. The Android and iOS JavaScript bundles build. End-to-end checks on physical phones, live notification delivery and production deployment still need sign-off. The mobile configuration in this snapshot points to a temporary development tunnel.
+[Public website](https://safe4all.online) · [BEKA web app](https://app.safe4all.online/beka/) · [Staff console](https://app.safe4all.online/console) · [GitHub repository](https://github.com/zcsifvps-projects/safeforall)
 
-[Repository](https://github.com/zcsifvps-projects/safeforall) · [Role rules](docs/RBAC.md) · [Mobile release notes](docs/STORE-SUBMISSION.md)
+[Set up on Windows, macOS or Linux](#fresh-rebuild-guide) · [Role structure](#role-structure) · [Database schema](#database-schema) · [Key flows](#key-flows) · [Database migration](#database-migration-step-by-step) · [Fresh rebuild guide](#fresh-rebuild-guide) · [Environment variables](#environment-variables-checklist) · [Roadmap](#roadmap)
 
-## Applications and entry points
+---
+
+## Overview
+
+BEKA connects people reporting abuse in Zambia with the staff responsible for responding. A survivor can use the mobile app or browser to request emergency help, report an incident, keep a record of evidence and follow a case. A responder sees the case in a departmental queue. The console records who took the case, what action they took and when.
+
+The survivor web app and staff console share one browser build. The public information site runs separately. Both authenticated clients use the same Express API, so a case created on a phone is available to authorized staff in the browser. The links above identify the configured public destinations. Local entry points are listed below.
 
 | Application | Primary users | Local entry point | Deployment output |
 | --- | --- | --- | --- |
@@ -15,64 +21,509 @@ BEKA is a gender-based violence reporting and response platform for Zambia. A su
 | API | Both clients | http://localhost:8080/health | Node process running `backend/src/index.js` |
 | Public website | Visitors | http://localhost:3000 | Node SSR service serving `landing/dist/client` and `landing/dist/server` |
 
-## Roles and features
+---
 
-| Role | Typical work | Access boundary |
+## Role Structure
+
+| Account role | Entry point | Scope |
 | --- | --- | --- |
-| Survivor | Trigger HELP, report an incident, view cases and messages, maintain contacts and evidence, find support resources | Personal records. The server uses the authenticated identity to authorize requests. |
-| Responder | Acknowledge alerts, work the case queue, record status changes and message survivors | Department cases and unrouted cases, with action-specific checks on assignments. |
-| Department administrator | Assign cases, manage responders and maintain resources | Can manage responders in their department. Staff without a department see the unrouted queue. |
-| Super administrator | Manage departments and administrators, oversee cases across departments, read the audit trail | Platform-wide. The seed creates the initial super administrator. |
+| `survivor` | Mobile or [/beka/login](https://app.safe4all.online/beka/login) | Own reports, emergencies, messages, contacts, statements and evidence. Public registration creates a survivor account. |
+| `responder` | Staff console or native staff view | Department and unrouted cases, subject to action-specific assignment checks. Departmentless staff can see unrouted cases. |
+| `admin` | [Staff console](https://app.safe4all.online/console) | Department operations, including assignment and management of its responders. |
+| `super_admin` | [Staff console](https://app.safe4all.online/console) | Cross-department oversight, department configuration, administrator management and access to the audit log. |
 
-Public registration is for survivors. To set up staff, sign in to the console, open **People → Add person**, choose a permitted role and department, and send the setup invitation. Staff use the emailed setup code through **Forgot password** to choose their password. Administrator sign-in uses an emailed second factor by default. Test SMTP before handing over administrator access.
+The schema retains the legacy `user` role. The staff role list contains only `responder`, `admin` and `super_admin`. The API checks the signed-in account and department on protected operations. See [role rules](docs/RBAC.md) and [server policy](backend/src/policies.js).
 
-## Architecture and code map
+---
 
-The browser and native clients call the same Express API. Prisma connects the API to PostgreSQL. Evidence files and their ownership metadata live in a separate upload directory. The public website is a separate server-rendered application. The repository root manages `app` and `backend` as npm workspaces. Landing and mobile have their own lockfiles and installation steps.
+## Features
 
-| Path | Technology and responsibility | Start here when changing |
+### For Survivors
+
+- **Emergency help.** Activate PANIC, cancel during the native countdown or let the app send the alert. GPS is optional. A queued alert can retry when the backend becomes reachable.
+- **Trusted contacts.** Save contacts and choose whether each contact’s emergency SMS may include the location.
+- **Reports and case history.** Describe an incident, follow the resulting case and exchange messages with response staff. The statement builder records incident details for later use.
+- **Evidence and support.** Upload evidence to the protected vault, find support resources and use the assistant when the service is enabled.
+- **Privacy on mobile.** Manage location access in Settings, use Silent Mode for discreet feedback and stop emergency tracking with **I'm safe**.
+
+### For Responders
+
+- Review assigned and available work in scope, acknowledge a panic alert and record status changes in the case timeline.
+- Open an authorized case to review the report, see available location information and communicate with the survivor.
+- Receive staff alerts for relevant work. An available response unit with a registered contact number can also receive emergency SMS.
+
+### For Department Administrators
+
+- Invite, update or suspend responders in the department and resend an invitation when needed.
+- Assign cases to responders and transfer cases through the console. Assignment and status history let the next person see what has already happened.
+- Maintain support resources and monitor the department queue, including cases awaiting acknowledgement.
+
+### For Super Administrators
+
+- Create departments, configure the incident types each handles and appoint department administrators.
+- Review cases across departments, manage eligible staff accounts and inspect the audit trail.
+- Use the initial seeded account to establish the first department administrators. Staff invitations and changes then go through the authorized console actions.
+
+### Public (No Login Required)
+
+- The [public website](https://safe4all.online) explains BEKA and links to the app. Its [privacy](https://safe4all.online/privacy), [terms](https://safe4all.online/terms) and [cookies](https://safe4all.online/cookies) pages describe the service.
+- The web app exposes registration, sign-in and password recovery before authentication.
+
+---
+
+## Tech Stack
+
+### Frontend
+
+| Component | Stack | Development and release |
 | --- | --- | --- |
-| [app](app/README.md) | React, Vite, React Router, Tailwind | Routes in `src/App.jsx`, staff interface in `src/console/`, REST client in `src/api/client.js` |
-| [mobile](mobile/README.md) | Expo SDK 54, React Native, Expo Router | Screens in `app/`, request and device logic in `src/`, native settings in `app.json`, build profiles in `eas.json` |
-| [backend](backend/README.md) | Express, Prisma, PostgreSQL | HTTP handlers in `src/routes/`, entity authorization in `src/policies.js`, role and department rules in `src/lib/rbac.js` |
-| [landing](landing/README.md) | TanStack Start, React, Vite, Hono | Public routes in `src/routes/`, operator/contact details in `src/lib/legal-config.ts`, production entry in `serve.mjs` |
-| [Database schema](backend/prisma/schema.prisma) | Prisma models and database enums | Migrations in `backend/prisma/migrations/`; first-admin and department setup in `backend/prisma/seed.js` |
-| [Upgrade notes](docs/UPGRADE.md) | Earlier department migration and smoke checks | Read when upgrading an older installation |
-| [WhatsApp reference](docs/whatsapp-intake.md) | Archived intake conversation for future work | Incoming WhatsApp intake is disabled. The API returns HTTP 501. |
+| Survivor PWA and staff console | React, React Router, Vite and Tailwind | Vite serves the browser app locally. A production build emits static files into `app/dist`. |
+| Native client | React Native, Expo SDK 54 and Expo Router | File-based screens live in `mobile/app`. EAS profiles control preview and signed production builds. |
+| Public website | React, TanStack Start, Vite and Hono | The landing service runs the server-rendered site and serves its client assets. |
 
-## Emergency workflow
+### Backend
 
-1. **Activate or cancel.** Home requires a 2.5-second hold. Both Home and the in-app lock screen use the same countdown, three seconds by default or five in Settings. Cancelling before expiry ends the attempt before any API request or offline entry is created.
-2. **Capture location.** Onboarding explains foreground permission. HELP reads the phone's existing permission and attempts a bounded GPS lookup. A missing fix produces null coordinates. Settings can request access later or open the phone's settings after permanent denial. Each emergency contact has a separate **My location / Alert only** choice.
-3. **Submit once.** The mobile client posts the coordinates, capture time when available, silent flag and an idempotency key to `POST /functions/triggerEmergency`. Overlapping attempts share in-flight work. Network errors and server failures eligible for retry enter the device queue. Replay reuses the original key.
-4. **Create the case.** The backend scopes the key to the authenticated user. A database transaction creates the panic alert, allocates the case reference and links the alert to the case. A repeated key can return the existing case ID. Staff acknowledgement is a separate action.
-5. **Dispatch notifications.** After commit, the API uses the existing SMSala integration for active response units with on-call status `available` and the survivor's saved contacts. Unit SMS includes the case reference. Contacts receive coordinates only where their own sharing setting permits it. The API also creates staff notifications and attempts push for eligible registered devices. Mobile push registration is currently disabled.
-6. **Confirm and track.** Mobile checks the returned success flag and case ID. Feedback distinguishes a confirmed case, delivery problems and a locally saved alert. Silent Mode uses quiet feedback. A confirmed case can start foreground location updates; background updates require separate OS permission. **I'm safe** stops tracking. The phone's SMS composer is never part of this flow.
+| Component | Technology | Responsibility |
+| --- | --- | --- |
+| HTTP API | Node.js and Express | Authentication, entity access policies, business functions, file uploads and protected file reads. |
+| Persistence | Prisma Client and PostgreSQL | Typed models, checked-in SQL migrations, transactions and per-year case numbering. |
+| Integrations | SMTP, SMSala/Africala, optional Gemini and Groq | Account emails, emergency SMS and optional AI assistance. Credentials stay in the backend environment. |
 
-**Where to debug it.** Begin in [mobile PANIC submission](mobile/src/panic.js), [countdown](mobile/src/usePanicCountdown.js), [offline queue](mobile/src/offlineQueue.js) or [location](mobile/src/location.js). Trace the same key to [the backend handler](backend/src/routes/functions.js) and [SMS transport](backend/src/lib/sms.js). The transaction ends before provider calls. A case can exist even if every notification channel fails. An idempotent replay can confirm that case without dispatching another SMS. Provider HTTP success does not establish handset receipt.
+### Infrastructure
 
-## Reports, dispatch and evidence
+| Service | Where it runs | Operational dependency |
+| --- | --- | --- |
+| PostgreSQL 16 | Local PostgreSQL service or the Compose database in development | Keep the connection URL with the backend and include the database in backups. |
+| Browser app and API | Static web host and Node process behind an HTTPS reverse proxy | Forward API requests and protected upload reads to Express. Preserve client-side route fallback. |
+| Evidence files | Backend upload directory on persistent storage | Restore file bytes and ownership metadata alongside database records. |
+| Public site | Separate Node SSR process | Deploy the client and server build output together. |
+| Android and iOS | Expo/EAS and the operating system’s distribution channels | Use the project’s signing identities and a stable API URL for release builds. A quick tunnel is for device development. |
 
-- **Incident reports.** `submitReport` validates the signed-in request, creates a case and routes it by incident type. Routing selects an active department handling the type, then falls back to VSU. The seed includes VSU, CYBER and CHILD. A department in the database does not imply a dedicated survivor intake screen.
-- **Staff response.** Responders acknowledge alerts and update case status. Department administrators assign work. Case updates provide the case timeline; administrative actions also write audit records. The escalation loop periodically finds overdue unacknowledged cases. It runs inside the backend process. Review its concurrency assumptions before deploying multiple API replicas.
-- **Evidence.** Uploads go through an authenticated multipart endpoint. Web and mobile clients can request a short-lived file link. File authorization uses the backend and ownership information. Back up the upload directory, including metadata, together with the database.
-- **Optional AI.** Survivor chat and staff case-assistance handlers call server-configured providers. Missing credentials or unavailable providers can make these features unavailable. Emergency submission uses its own endpoint.
+---
 
-## Database guide
+## Database Schema
 
-Use the Prisma schema and checked-in migration SQL for exact fields and constraints. The following names matter when tracing a support issue.
+[Prisma schema](backend/prisma/schema.prisma) · [Migration SQL](backend/prisma/migrations)
 
-| Models | What to look for |
-| --- | --- |
-| `User`, `Department`, `AccessCode` | Account role, department membership, department routing rules and access codes. Enforce authorization on the API. |
-| `PanicAlert`, `Case`, `CaseCounter` | The alert's `linked_case_id` identifies the database case. The human-facing reference is the case's `case_id`, e.g. `GBV-2026-0001`. The annual counter allocates references inside the transaction. |
-| `CaseUpdate`, `Message`, `StaffMessage`, `AuditLog` | Case history, conversations and administrative audit events. Use the case record ID where an API requests the linked case. |
-| `EmergencyContact`, `ResponseUnit` | Per-contact `notify_location`; unit `contact_phone`, `is_active` and `on_call_status` determine emergency SMS eligibility. |
-| `EvidenceVault`, `IncidentLog`, `Resource` | Evidence metadata, incident notes and the support directory. Uploaded file bytes live on disk. |
-| `Notification`, `DeviceToken`, `OtpVerification`, `TwoFactorCode` | In-app notices, push destinations and time-limited verification or setup records. |
-| `WhatsAppSession` | Historical schema retained in the database. Inbound intake is disabled. |
+The tables below use the names and types in Prisma. A trailing `?` means nullable and `[]` means a list. Prisma relation fields are identified separately from stored columns. Most models have a generated string primary key and common creation/update metadata. Where present, `created_by` identifies the recorded creator and is also used in ownership filters. Several case links are stored as strings. Consult the handler when choosing between the internal record ID and the printable case reference.
 
-## API entry points
+### User
+
+Identity, authentication state, staff membership and individual preferences. Token versioning allows the backend to invalidate sessions after an account change.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `department_id` | `String?` | Foreign key to Department |
+| `department` | `Department?` | Prisma relation to Department, cleared when department is deleted |
+| `id` | `String` | Primary key, default `cuid()` |
+| `email` | `String` | Email, unique |
+| `password_hash` | `String?` | Password hash |
+| `google_id` | `String?` | Google id, unique |
+| `role` | `Role` | Account or target role, default `survivor` |
+| `first_name` | `String?` | First name |
+| `last_name` | `String?` | Last name |
+| `full_name` | `String?` | Full name |
+| `phone` | `String?` | Phone |
+| `phone_verified` | `Boolean` | Phone verified, default `false` |
+| `email_verified` | `Boolean` | Email verified, default `false` |
+| `emergency_title` | `String` | Emergency title, default `"I need help"` |
+| `profile_picture` | `String?` | Profile picture |
+| `specialization` | `Specialization` | Specialization, default `general` |
+| `is_available` | `Boolean` | Is available, default `true` |
+| `location_lat` | `Float?` | Location lat |
+| `location_lng` | `Float?` | Location lng |
+| `location_updated_at` | `DateTime?` | Location updated at |
+| `notify_in_app` | `Boolean` | Notify in app, default `true` |
+| `notify_sms` | `Boolean` | Account SMS preference, default `true` |
+| `notify_push` | `Boolean` | Notify push, default `true` |
+| `privacy_share_location` | `Boolean` | Account-level location-sharing preference, default `true` |
+| `privacy_share_case` | `Boolean` | Privacy share case, default `true` |
+| `privacy_allow_followup` | `Boolean` | Privacy allow followup, default `true` |
+| `token_version` | `Int` | Session invalidation counter, default `0` |
+| `suspended` | `Boolean` | Account access suspended, default `false` |
+| `consent_version` | `String?` | Accepted consent text version |
+| `consent_at` | `DateTime?` | Consent at |
+| `deleted_at` | `DateTime?` | Deleted at |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### AccessCode
+
+Codes redeemable for a role. Activation, expiry and usage limits determine whether redemption is allowed.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `code` | `String` | Lookup code, unique |
+| `role` | `String` | Account or target role |
+| `label` | `String?` | Label |
+| `is_active` | `Boolean` | Is active, default `true` |
+| `uses` | `Int` | Uses, default `0` |
+| `max_uses` | `Int` | Max uses, default `1` |
+| `expires_at` | `DateTime?` | Expires at |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### AuditLog
+
+Server-written history of administrative or case actions. The actor, affected entity and before/after values support review by a super administrator.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `actor_id` | `String?` | Actor id |
+| `actor_email` | `String?` | Actor email |
+| `actor_role` | `String?` | Actor role |
+| `action_type` | `String` | Action type |
+| `entity_type` | `String` | Entity type |
+| `entity_id` | `String` | Entity id |
+| `related_case_id` | `String?` | Related Case record ID |
+| `previous_value` | `Json?` | Previous value |
+| `new_value` | `Json?` | New value |
+| `timestamp` | `String` | Timestamp |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### Case
+
+Central record for an incident report or panic alert. The primary key identifies the row in API actions. The unique case_id is its human-readable reference.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `department_id` | `String?` | Foreign key to Department |
+| `department` | `Department?` | Prisma relation to Department, cleared when department is deleted |
+| `id` | `String` | Primary key, default `cuid()` |
+| `case_id` | `String?` | Printable reference such as GBV-2026-0001, unique |
+| `incident_type` | `IncidentType` | Incident type |
+| `description` | `String` | Description |
+| `status` | `CaseStatus` | Status, default `received` |
+| `risk_level` | `RiskLevel` | Risk level, default `medium` |
+| `is_anonymous` | `Boolean` | Report display anonymity flag, default `false` |
+| `reporter_email` | `String?` | Reporter email |
+| `reporter_user_id` | `String?` | Reporting account ID |
+| `survivor_name` | `String?` | Survivor name |
+| `survivor_contact` | `String?` | Survivor contact |
+| `location_lat` | `Float?` | Location lat |
+| `location_lng` | `Float?` | Location lng |
+| `location_captured_at` | `String?` | Time coordinates were obtained |
+| `location_description` | `String?` | Location description |
+| `assigned_responder` | `String?` | Assigned responder |
+| `assigned_responder_name` | `String?` | Assigned responder name |
+| `assigned_unit_id` | `String?` | Assigned unit id |
+| `assigned_unit_name` | `String?` | Assigned unit name |
+| `attachments` | `String[]` | Attachment data associated with the case |
+| `ai_summary` | `String?` | Ai summary |
+| `resolution_notes` | `String?` | Resolution notes |
+| `resolved_at` | `String?` | Resolved at |
+| `acknowledged_at` | `String?` | Acknowledged at |
+| `acknowledged_by` | `String?` | Acknowledged by |
+| `dispatched_at` | `String?` | Dispatched at |
+| `escalation_count` | `Int` | Escalation count, default `0` |
+| `report_source` | `ReportSource` | How the case was created, default `report` |
+| `channel` | `Channel` | Channel recorded for this entry, default `app` |
+| `client_idempotency_key` | `String?` | Identifier for recognizing a repeated submission, unique |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### CaseUpdate
+
+Timeline of changes to a case. A record carries the type of change, optional note and before/after values.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `case_id` | `String` | Associated case identifier |
+| `update_type` | `CaseUpdateType` | Update type |
+| `note` | `String?` | Note |
+| `old_value` | `String?` | Old value |
+| `new_value` | `String?` | New value |
+| `updated_by_name` | `String?` | Updated by name |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### EmergencyContact
+
+Survivor’s saved recipient. Emergency dispatch finds contacts by creator email and checks notify_location separately for each message.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `user_id` | `String?` | User id |
+| `name` | `String` | Name |
+| `phone` | `String` | Phone |
+| `relationship` | `String?` | Relationship |
+| `priority` | `Int` | Contact priority, default `1` |
+| `notify_location` | `Boolean` | Include available coordinates in this contact’s emergency SMS, default `true` |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### EvidenceVault
+
+Metadata describing a stored file. The bytes and upload ownership information live in backend storage. The case reference can be shown to staff or survivors.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `file_url` | `String` | File url |
+| `file_name` | `String` | File name |
+| `file_type` | `EvidenceType` | File type |
+| `description` | `String?` | Description |
+| `case_id` | `String?` | Associated case identifier |
+| `case_ref` | `String?` | Printable case reference |
+| `file_size_kb` | `Float?` | File size kb |
+| `is_sensitive` | `Boolean` | Is sensitive, default `true` |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### IncidentLog
+
+Structured statement covering people involved, the incident, injuries, place and time. A statement can reference a police report and a BEKA case.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `who_perpetrator` | `String?` | Who perpetrator |
+| `who_witnesses` | `String?` | Who witnesses |
+| `what_happened` | `String` | What happened |
+| `what_injuries` | `String?` | What injuries |
+| `when_date` | `String` | When date |
+| `when_time` | `String?` | When time |
+| `where_location` | `String` | Where location |
+| `where_province` | `Province?` | Where province |
+| `prior_incidents` | `String?` | Prior incidents |
+| `police_report_number` | `String?` | Police report number |
+| `status` | `IncidentLogStatus` | Status, default `draft` |
+| `linked_case_id` | `String?` | Linked Case record ID |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### Message
+
+Case conversation. The sender role and channel describe the message source and is_read records read state.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `case_id` | `String` | Associated case identifier |
+| `sender_name` | `String?` | Sender name |
+| `sender_role` | `MessageSenderRole?` | Sender role |
+| `message` | `String` | Message text |
+| `channel` | `MessageChannel` | Channel recorded for this entry, default `chat` |
+| `is_read` | `Boolean` | Is read, default `false` |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### Notification
+
+In-app notice addressed to an email. An optional case link allows the recipient to open the related work.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `recipient_email` | `String` | Recipient email |
+| `title` | `String` | Title |
+| `body` | `String` | Notification text |
+| `type` | `NotificationType` | Classification of this record |
+| `related_case_id` | `String?` | Related Case record ID |
+| `is_read` | `Boolean` | Is read, default `false` |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### OtpVerification
+
+Phone verification challenge with expiry and verification state. Treat challenge values as sensitive.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `phone` | `String` | Phone |
+| `otp` | `String` | Phone verification code |
+| `expires_at` | `String` | Expires at |
+| `verified` | `Boolean` | Verified, default `false` |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### PanicAlert
+
+Emergency activation with optional coordinates and silent-mode state. The linked case and unique retry key allow the handler to recognize an earlier submission.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `location_lat` | `Float?` | Location lat |
+| `location_lng` | `Float?` | Location lng |
+| `status` | `PanicStatus` | Status, default `triggered` |
+| `responder_email` | `String?` | Responder email |
+| `responder_name` | `String?` | Responder name |
+| `is_silent` | `Boolean` | Is silent, default `false` |
+| `linked_case_id` | `String?` | Linked Case record ID |
+| `client_idempotency_key` | `String?` | Identifier for recognizing a repeated submission, unique |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### Resource
+
+Support directory entry with service type, contact methods, location, opening hours, languages and availability.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `name` | `String` | Name |
+| `type` | `ResourceType` | Classification of this record |
+| `description` | `String?` | Description |
+| `phone` | `String?` | Phone |
+| `whatsapp` | `String?` | Whatsapp |
+| `email` | `String?` | Email |
+| `website` | `String?` | Website |
+| `map_url` | `String?` | Map url |
+| `document_url` | `String?` | Document url |
+| `address` | `String?` | Address |
+| `district` | `String?` | District |
+| `province` | `Province?` | Province |
+| `location_lat` | `Float?` | Location lat |
+| `location_lng` | `Float?` | Location lng |
+| `operating_hours` | `String?` | Operating hours |
+| `languages` | `String[]` | Languages |
+| `is_active` | `Boolean` | Is active, default `true` |
+| `is_free` | `Boolean` | Is free, default `true` |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### ResponseUnit
+
+Response organization and duty details. PANIC selects active, available units with phone numbers and deduplicates their destination numbers.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `name` | `String` | Name |
+| `unit_type` | `ResponseUnitType` | Unit type |
+| `description` | `String?` | Description |
+| `contact_phone` | `String?` | Contact phone |
+| `contact_email` | `String?` | Contact email |
+| `whatsapp` | `String?` | Whatsapp |
+| `address` | `String?` | Address |
+| `district` | `String?` | District |
+| `province` | `Province?` | Province |
+| `coverage_area` | `String?` | Coverage area |
+| `location_lat` | `Float?` | Location lat |
+| `location_lng` | `Float?` | Location lng |
+| `on_call_status` | `OnCallStatus` | Duty status checked for emergency dispatch, default `available` |
+| `operating_hours` | `String?` | Operating hours |
+| `lead_contact_name` | `String?` | Lead contact name |
+| `lead_contact_email` | `String?` | Lead contact email |
+| `is_active` | `Boolean` | Is active, default `true` |
+| `notes` | `String?` | Notes |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### StaffMessage
+
+Internal staff communication, optionally linked to a case by record ID and display reference.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `sender_name` | `String?` | Sender name |
+| `sender_role` | `StaffRole?` | Sender role |
+| `message` | `String` | Message text |
+| `related_case_id` | `String?` | Related Case record ID |
+| `related_case_ref` | `String?` | Printable reference for the related case |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### TwoFactorCode
+
+Email challenge with a stored hash, expiry, attempt count and consumption flag. Account setup and verification handlers control its lifecycle.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `user_email` | `String` | User email |
+| `code_hash` | `String` | Hash used to verify the challenge |
+| `expires_at` | `String` | Expires at |
+| `consumed` | `Boolean` | Consumed, default `false` |
+| `attempts` | `Int` | Attempts, default `0` |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### WhatsAppSession
+
+Retained intake conversation state. The inbound webhook currently returns HTTP 501. See the archived conversation design in the project structure.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `phone` | `String` | Phone |
+| `phone_masked` | `String?` | Phone masked |
+| `step` | `WhatsAppStep` | Saved conversation stage, default `greeting` |
+| `draft` | `Json?` | Partial intake data |
+| `linked_case_id` | `String?` | Linked Case record ID |
+| `is_active` | `Boolean` | Is active, default `true` |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### DeviceToken
+
+Push destination associated with a user email and platform. Backend registration routes exist. Native registration remains disabled in this revision.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `user_email` | `String` | User email |
+| `token` | `String` | Device push destination, unique |
+| `platform` | `String?` | Platform |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+
+### Department
+
+Staff and case routing unit. The handles list specifies incident types accepted for routing. Disabling a department affects selection for new cases.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `id` | `String` | Primary key, default `cuid()` |
+| `code` | `String` | Lookup code, unique |
+| `name` | `String` | Name |
+| `description` | `String?` | Description |
+| `handles` | `String[]` | Incident types routed to this department |
+| `is_active` | `Boolean` | Is active, default `true` |
+| `created_date` | `DateTime` | Creation time, default `now()` |
+| `updated_date` | `DateTime` | Last update, automatically updated |
+| `created_by` | `String?` | Creator identifier used by the application |
+| `users` | `User[]` | Related User records (Prisma relation) |
+| `cases` | `Case[]` | Related Case records (Prisma relation) |
+
+### CaseCounter
+
+One row per year. Case creation increments the counter in the transaction used to allocate the next printable case reference.
+
+| Field | Prisma type | Purpose or database rule |
+| --- | --- | --- |
+| `year` | `Int` | Case numbering year, primary key |
+| `n` | `Int` | Last allocated sequence value |
+
+---
+
+## Backend Functions
 
 Paths below are relative to the backend. The browser normally reaches them through `/api`. Protected routes require the bearer token. Configuration, input validation and role checks live in the named route modules.
 
@@ -84,78 +535,241 @@ Paths below are relative to the backend. The browser normally reaches them throu
 | `POST /functions/:name` | Business actions including `triggerEmergency`, `submitReport`, `acknowledgeAlert`, `updateLiveLocation`, `adminCreateStaff` and `adminAssignCase`. |
 | `POST /integrations/upload`, `POST /integrations/file-link`, `GET /uploads/:file` | Upload, issue a protected link and serve evidence. See [integration routes](backend/src/routes/integrations.js). |
 
-## Fresh installation
+Business functions below use `POST /functions/<name>`. Authentication runs before protected handlers. Staff actions also check roles and, where applicable, department or assignment scope. See the [function implementations](backend/src/routes/functions.js).
 
-Use Node 22.13 or newer in the 22.x line, npm and PostgreSQL 16. In WSL keep the project under your Linux home directory. For an existing checkout, start in its root.
+| Functions | Caller and effect |
+| --- | --- |
+| `triggerEmergency`, `submitReport` | Signed-in clients create emergency or incident cases. Only the emergency action runs the PANIC dispatch sequence. |
+| `acknowledgeAlert`, `updateCaseStatus` | Authorized staff take an alert or record a case transition. |
+| `updateLiveLocation`, `getLivePosition` | The signed-in client uploads location. Authorized staff request a position within the handler’s access rules. |
+| `notifyEmergencyContacts`, `sendAlertSMS`, `testSMS` | Contact notification, staff alert SMS and an administrator SMS test respectively. Native PANIC calls `triggerEmergency` directly. |
+| `checkEscalations` | Administrators can run the overdue-case check. The backend also runs a periodic check. |
+| `sendOTP`, `verifyOTP`, `redeemAccessCode` | Signed-in phone verification and existing access-code redemption. |
+| `registerDevice`, `unregisterDevice` | Associate or remove a push destination for the account. |
+| `adminListStaff`, `adminCreateStaff`, `adminUpdateStaff`, `adminSetSuspended`, `adminResendInvite` | Administrators manage eligible staff within their scope and issue setup invitations. |
+| `adminAssignCase`, `adminTransferCase`, `adminCreateAccessCode` | Authorized administrators assign or route work and issue access codes under the handler’s restrictions. |
+| `aiChat`, `aiCaseAssist` | Signed-in chat and staff case assistance use server-side AI credentials. |
+| `whatsappWebhook` | Reserved endpoint. Returns HTTP 501 while intake is disabled. |
+
+---
+
+## Key Flows
+
+### Staff invitation and first sign-in
+
+Public registration is for survivors. To set up staff, sign in to the console, open **People → Add person**, choose a permitted role and department, and send the setup invitation. Staff use the emailed setup code through **Forgot password** to choose their password. Administrator sign-in uses an emailed second factor by default. Test SMTP before inviting the first administrator.
+
+### PANIC, cancellation and offline replay
+
+1. **Activate or cancel.** Home requires a 2.5-second hold. Both Home and the in-app lock screen use the same countdown, three seconds by default or five in Settings. Cancelling before expiry ends the attempt before any API request or offline entry is created.
+2. **Capture location.** Onboarding explains foreground permission. HELP reads the phone's existing permission and attempts a bounded GPS lookup. A missing fix produces null coordinates. Settings can request access later or open the phone's settings after permanent denial. Each emergency contact has a separate **My location / Alert only** choice.
+3. **Submit once.** The mobile client posts the coordinates, capture time when available, silent flag and an idempotency key to `POST /functions/triggerEmergency`. Overlapping attempts share in-flight work. Network errors and server failures eligible for retry enter the device queue. Replay reuses the original key.
+4. **Create the case.** The backend scopes the key to the authenticated user. A database transaction creates the panic alert, allocates the case reference and links the alert to the case. A repeated key can return the existing case ID. Staff acknowledgement is a separate action.
+5. **Dispatch notifications.** After commit, the API uses the existing SMSala integration for active response units with on-call status `available` and the survivor's saved contacts. Unit SMS includes the case reference. Contacts receive coordinates only where their own sharing setting permits it. The API also creates staff notifications and attempts push for eligible registered devices. Mobile push registration is currently disabled.
+6. **Confirm and track.** Mobile checks the returned success flag and case ID. Feedback distinguishes a confirmed case, delivery problems and a locally saved alert. Silent Mode uses quiet feedback. A confirmed case can start foreground location updates; background updates require separate OS permission. **I'm safe** stops tracking. The phone's SMS composer is never part of this flow.
+
+### What the emergency response means
+
+| Mobile or API result | Meaning for the caller |
+| --- | --- |
+| Local countdown cancelled | The client has not attempted submission. |
+| “Saved offline. Will send automatically when connection is restored.” | The device holds a pending item. Staff cannot see that item until a request reaches the backend. |
+| “Alert not confirmed. Saved for retry.” | A retryable server failure left the outcome uncertain. Replay uses the same key. |
+| `success: true` and a `case_id` | The server confirmed a case. The client can use the returned ID to start tracking. |
+| `delivery.channels_failed: true` | The case exists but no successful SMS or staff push request was counted. In-app staff notices are tracked separately. |
+| `idempotent: true` | An earlier request created the alert. Replaying the same key returns its case and alert IDs without sending the messages again. |
+
+For an available on-call response unit, the SMS includes **BEKA ALERT [CRITICAL]**, the printable case reference, the map link or “Location unavailable”, and the instruction to open the app. The emergency-contact SMS identifies a BEKA user in urgent need of help and includes the map link only when available and permitted for that contact. The backend uses the configured sender ID, defaulting to `AlaTech`. See the [dispatch handler](backend/src/routes/functions.js) and [SMS transport](backend/src/lib/sms.js).
+
+### Incident routing, dispatch and evidence access
+
+- **Incident reports.** `submitReport` validates the signed-in request, creates a case and routes it by incident type. Routing selects an active department handling the type, then falls back to VSU. The seed includes VSU, CYBER and CHILD. A department in the database does not imply a dedicated survivor intake screen.
+- **Staff response.** Responders acknowledge alerts and update case status. Department administrators assign work. Case updates provide the case timeline; administrative actions also write audit records. The escalation loop periodically finds overdue unacknowledged cases. It runs inside the backend process. Review its concurrency assumptions before deploying multiple API replicas.
+- **Evidence.** Uploads go through an authenticated multipart endpoint. Web and mobile clients can request a short-lived file link. File authorization uses the backend and ownership information. Back up the upload directory, including metadata, together with the database.
+
+---
+
+## Key Technical Notes
+
+**Where to debug it.** Begin in [mobile PANIC submission](mobile/src/panic.js), [countdown](mobile/src/usePanicCountdown.js), [offline queue](mobile/src/offlineQueue.js) or [location](mobile/src/location.js). Trace the same key to [the backend handler](backend/src/routes/functions.js) and [SMS transport](backend/src/lib/sms.js). The transaction ends before provider calls. A case can exist even if every notification channel fails. An idempotent replay can confirm that case without dispatching another SMS. Provider HTTP success does not establish handset receipt.
+
+- **Two case identifiers.** A fresh emergency response returns the database ID as `case_id` and the human-readable reference as `case_ref`. A replay can return `idempotent: true` with the original IDs and no new delivery counts. Use the internal ID for subsequent case actions.
+- **Permission and sharing are separate.** Native HELP reads OS permission at activation. A phone can supply coordinates for response personnel while an individual trusted contact receives an alert without the coordinates.
+- **Evidence has two storage dependencies.** Database restoration alone cannot recover file bytes. Reverse-proxy routing and filesystem ownership metadata participate in file access.
+- **Scope and concurrency.** Department filters apply on the API. Assignment and acknowledgement handlers check for competing updates. Handle conflicts by refreshing the record before another staff action.
+- **Optional integrations.** The AI provider, mobile push registration and the reserved WhatsApp endpoint have separate enablement states. See [WhatsApp intake](docs/whatsapp-intake.md) and [store submission notes](docs/STORE-SUBMISSION.md).
+
+---
+
+## Database Migration (Step by Step)
+
+Run these steps from the checkout root. The migration SQL is versioned with the API. For an existing installation, first record its deployed revision, back up PostgreSQL and the evidence directory, and rehearse the upgrade against a restored copy. [Upgrade notes](docs/UPGRADE.md)
+
+### Step 1 — Select the database
+
+Choose one PostgreSQL 16 instance. If using an existing BEKA database, use its current connection details and check the database name before applying migrations.
+
+- **Docker Compose, any OS with a running Docker engine.** From the repository root, run `npm run db:up`. Run `docker compose ps db` to check the service. The [development Compose configuration](docker-compose.yml) creates the `beka` database and exposes port 5432. Its local connection string is `postgresql://postgres:postgres@localhost:5432/beka`.
+- **Native PostgreSQL, including Windows without WSL or Docker.** Start PostgreSQL using Windows Services, the macOS service installed with your PostgreSQL distribution, or your Linux service manager. For a new database, connect as a PostgreSQL administrator using pgAdmin or psql and run the SQL below. Substitute a locally generated password. Set `DATABASE_URL` to `postgresql://beka_app:PASSWORD@localhost:5432/beka`, URL-encoding special characters in the password.
+
+```sql
+CREATE ROLE beka_app LOGIN PASSWORD 'replace_with_your_local_password';
+CREATE DATABASE beka OWNER beka_app;
+```
+
+### Step 2 — Set the connection and bootstrap identity
+
+Create the local environment files using the [setup instructions](#fresh-rebuild-guide). Set `DATABASE_URL` for the selected instance. Set a random `JWT_SECRET` and the intended `SEED_ADMIN_EMAIL` before seeding. Set `SEED_ADMIN_PASSWORD` through the deployment secret store for a fresh production account.
+
+### Step 3 — Generate and validate the Prisma client
 
 ```bash
-git clone https://github.com/zcsifvps-projects/safeforall.git ~/beka
-cd ~/beka
 npm ci
-npm --prefix landing ci
-npm --prefix mobile ci --legacy-peer-deps
-cp -n backend/.env.example backend/.env
-cp -n app/.env.example app/.env
-```
-
-1. Choose one database. For the established WSL setup, run `sudo service postgresql start`. If starting from scratch with Docker Compose, run `npm run db:up` from the root. Both approaches normally use local port 5432. Create the database and application user if using your own PostgreSQL installation.
-2. Edit `backend/.env`. Set `DATABASE_URL` to the intended database, generate a fresh `JWT_SECRET`, and set the email and password of the operator who will own the first super-admin account. For WSL development set `NODE_ENV=development` and allow the actual local origins (e.g. `http://localhost:5173,http://localhost:3000`). The example file includes production-oriented defaults. Replace its placeholder values. Generate a signing secret locally with `openssl rand -hex 48`.
-3. From the root, run the following commands against the selected database.
-
-```bash
 npm --workspace backend run prisma:generate
-npm run db:deploy
-npm run db:seed
+cd backend
+npx prisma validate
+cd ..
 ```
 
-The seed creates or promotes the configured super-admin account and upserts the departments. If that user already exists, the seed promotes it without resetting its password. Use the seed deliberately on first setup. The resource-directory seed is separate: `npm --workspace backend run db:seed:resources`. Verify directory contacts before public use.
+### Step 4 — Review the ordered SQL history
 
-For schema development, change `schema.prisma`, run `npm run db:migrate` against a development database, review the generated SQL, and commit the migration. For releases apply the reviewed history with `npm run db:deploy`. Back up an existing deployment before migrating it.
+| Migration | Purpose |
+| --- | --- |
+| `20260724075905_init` | Initial schema, database enums and application tables. |
+| `20260724132034_add_email_verified` | Adds the account email verification field. |
+| `20261123000000_security_and_mobile` | Extends the schema for mobile and security workflows. Review this SQL when upgrading older data. |
+| `20261128000000_rbac_departments` | Introduces departmental routing and role-related database changes. Check existing staff membership after upgrade. |
 
-## Daily development and Android preview
-
-Run these commands in separate WSL terminals. An existing installation can start here.
-
-| Terminal | Command | Expected result |
-| --- | --- | --- |
-| 1 · API | `sudo service postgresql start`, then `cd ~/beka/backend && npm run dev` | `curl -fsS http://localhost:8080/health` returns JSON. |
-| 2 · Web | `cd ~/beka/app && npm run dev` | Staff can sign in at http://localhost:5173/beka/login. |
-| 3 · Phone tunnel | `cloudflared tunnel --url http://localhost:8080` | Copy the generated HTTPS address and keep the process running. |
-| 4 · Android | `bash ~/beka/set-tunnel.sh https://YOUR-ADDRESS.trycloudflare.com` | The script updates `mobile/app.json` and reports whether the API is reachable. |
-
-Once the tunnel is reachable, build from terminal 4:
+### Step 5 — Apply pending migrations
 
 ```bash
-cd ~/beka/mobile
-EAS_SKIP_AUTO_FINGERPRINT=1 npx eas-cli@latest build -p android --profile preview
+npm run db:deploy
+cd backend
+npx prisma migrate status
+cd ..
 ```
 
-Use the project's Expo account and signing credentials. Answer **No** to the emulator installation question when testing on a phone. Download the resulting APK. In PowerShell, connect the phone with USB debugging enabled and run the following with the actual downloaded filename:
+A fresh database receives the full history. For an upgrade, confirm Prisma reports the intended database and no pending migrations after deployment. If it reports drift or a failed migration, inspect the recorded history and migration SQL before continuing. Develop new migrations against a development database with `npm run db:migrate`. Commit the schema and reviewed SQL together.
+
+### Step 6 — Seed the initial administrator and departments
+
+Run `npm run db:seed` when bootstrapping the installation. The seed creates a verified super administrator or promotes the existing account with the configured email. On an existing account it preserves the password. It inserts missing VSU, CYBER and CHILD departments by code. Review membership and routing in the console. [Seed implementation](backend/prisma/seed.js)
+
+### Step 7 — Prepare resources and file storage
+
+To load the supplied resource directory, run `npm --workspace backend run db:seed:resources` and verify the published contacts. Set `UPLOAD_DIR` to a directory writable by the API service account, mount persistent storage in production and restore the corresponding files if migrating an existing database.
+
+### Step 8 — Verify application access
+
+Start the backend and browser app. Check API health, sign in as the intended administrator, verify the departments, invite a test responder and route a test case. Verify a survivor can open their own case and authorized evidence. Check department restrictions with a second staff account. Use designated test recipients before exercising emergency SMS.
+
+---
+
+## Ownership Transfer Guide
+
+### Existing deployment
+
+Record the deployed commit and identify the accounts that control the repository, DNS, hosting, database, evidence storage and notification services. Grant the incoming maintainer access through their own accounts. Perform the acceptance checks below while the current operator can still recover each service.
+
+### Services and acceptance checks
+
+| Asset | What the incoming maintainer needs | Acceptance check |
+| --- | --- | --- |
+| Repository | Access to `zcsifvps-projects/safeforall`, branch permissions and the deployed revision | Clone with the new maintainer's own account and build the same revision. |
+| Hosting, DNS and TLS | Owner-controlled VPS/host, DNS zone, certificates, process definitions and restart procedure | Locate both Node services and confirm which host serves each public route. |
+| PostgreSQL and uploads | Database role, migration history, backup access and evidence storage ownership | Restore into isolation and retrieve a test case and its authorized evidence. |
+| Expo and stores | Expo project membership, existing package identifiers, Android signing arrangements, Apple team and store permissions | Produce an internal build under the owning accounts. Preserve the existing application identifiers for an update. |
+| Email and SMS | Owner access to SMTP and SMSala accounts, verified sender, billing and delivery reporting | Receive an admin code and both PANIC messages using test recipients. |
+| Support, legal and optional AI | Monitored contact inbox, approved operator details and content, provider accounts and an authorized operational contact | Confirm who handles incidents, outages, failed notifications and credential rotation. |
+
+Record recovery contacts and credential locations in the operator’s secret store. Confirm the replacement administrator can receive MFA email and access production backups before removing an outgoing account.
+
+---
+
+## Fresh Rebuild Guide
+
+### Step 1 — Clone and install
+
+Choose a terminal on the computer where you will run BEKA. Install Git, Node.js 22.13 or newer in the 22.x line with npm, and either PostgreSQL 16 or Docker with Compose. The native PostgreSQL route works on Windows without WSL or Docker.
+
+| System | Terminal | Local database options |
+| --- | --- | --- |
+| Windows | PowerShell in a folder you own, such as Documents | PostgreSQL for Windows or a running Docker Desktop engine with Compose |
+| macOS | Terminal | Native PostgreSQL or Docker with Compose |
+| Linux | Your usual terminal | Native PostgreSQL or Docker Engine with the Compose plugin |
+| WSL (optional) | Your Linux distribution’s terminal | PostgreSQL inside the distribution or a Docker engine accessible from WSL |
+
+From the folder where you keep projects, check the prerequisites and clone the repository. If you already have a checkout, open its root and continue at `npm ci`.
+
+```text
+git --version
+node --version
+npm --version
+git clone https://github.com/zcsifvps-projects/safeforall.git beka
+cd beka
+npm ci
+```
+
+The root install covers the browser app and backend. For the public website or the full web build, also run `npm --prefix landing ci`. For mobile development, run `npm --prefix mobile ci --legacy-peer-deps`. On Windows, if PowerShell blocks the npm script wrapper, use `npm.cmd` and `npx.cmd` for the commands in this guide.
+
+Create the local configuration files once. Both examples preserve an existing configuration.
+
+**Windows PowerShell**
 
 ```powershell
-cd "$env:USERPROFILE\Downloads\platform-tools-latest-windows\platform-tools"
-.\adb devices
-.\adb install -r "$env:USERPROFILE\Downloads\application-<new-build-id>.apk"
+if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
+if (!(Test-Path app/.env)) { Copy-Item app/.env.example app/.env }
 ```
 
-The API address is embedded in the APK. Restarting a quick tunnel can change its hostname and require a rebuild. For local website development, run `npm run dev:landing` in a separate terminal from the repository root.
+**macOS, Linux or WSL**
 
-## Configuration checklist
+```sh
+test -e backend/.env || cp backend/.env.example backend/.env
+test -e app/.env || cp app/.env.example app/.env
+```
 
-| Location | Setting | Meaning |
+### Step 2 — Review deployment-specific values
+
+Check `mobile/app.json` for the API address, Expo project and application identifiers. Review public app links in `landing/src/routes/`, the browser API base and Vite proxy target. Keep existing signing identities and package IDs when releasing an update to an installed application.
+
+### Step 3 — Verify public content and services
+
+Check the operator, contact inbox and legal text in [legal configuration](landing/src/lib/legal-config.ts). Verify support-directory phone numbers, response unit availability, the sending email address and registered SMS sender.
+
+### Step 4 — Configure the environment and database
+
+Complete the [environment variables checklist](#environment-variables-checklist) and follow the [database migration steps](#database-migration-step-by-step). For local work, use `NODE_ENV=development` and set `CORS_ORIGINS=http://localhost:5173,http://localhost:3000` in `backend/.env` when using the default local ports. To generate a signing secret in any of the terminals above, run the command below and copy its output into `JWT_SECRET`.
+
+```text
+node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
+```
+
+### Step 5 — Start the local applications
+
+After migrating the database, open each terminal at the repository root. Keep the processes running while testing. These commands are the same in PowerShell, macOS Terminal and Linux shells.
+
+| Terminal | Command | Open or check |
 | --- | --- | --- |
-| Backend | `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN` | PostgreSQL connection, token signing secret and token lifetime. Production startup requires a signing secret of at least 32 characters. |
-| Backend | `NODE_ENV`, `PORT`, `CORS_ORIGINS` | Set production mode and allowed browser origins. The API defaults to port 8080. |
-| Initial seed | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Bootstrap the designated owner. The production seed requires a strong password of at least 12 characters. |
-| Backend email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Registration, reset, setup and admin sign-in codes. Keep admin MFA enabled in production. |
-| Backend SMS | `AFRICALA_API_TOKEN`, `SMS_SENDER_ID` | SMSala credentials and registered sender identity. The code defaults the sender to `AlaTech`. |
-| Evidence | `UPLOAD_DIR`, `MAX_UPLOAD_BYTES`, `PUBLIC_UPLOAD_BASE` | Persistent storage path, size limit and URL prefix. The URL prefix must reach the protected Express handler. |
-| Backend integrations | `ESCALATION_MINUTES`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `AI_ENABLED` | Escalation threshold and optional AI configuration. Review external data processing before enabling AI for real cases. |
-| Browser build | `VITE_API_BASE_URL` | Defaults to `/api`. In development Vite proxies to the backend; the shell variable `BACKEND_URL` can override the dev target. |
-| Native build | `expo.extra.apiUrl`, `expo.extra.eas.projectId` in `mobile/app.json` | Set the stable HTTPS API base and confirm the owning Expo project before a release build. |
-| Landing process | `HOST`, `PORT` | Pass in the service environment. Defaults are `0.0.0.0` and `3000`. |
+| 1 · Backend | `npm run dev:backend` | [API health](http://localhost:8080/health) should return JSON. |
+| 2 · Browser app | `npm run dev:app` | [Survivor login](http://localhost:5173/beka/login) or [staff console](http://localhost:5173/console) |
+| 3 · Public website (optional) | `npm run dev:landing` | [Local website](http://localhost:3000) |
+| 4 · Mobile development (optional) | `npm run dev:mobile` | Start Expo after configuring a device-reachable API address as described below. |
 
-## Production deployment and recovery
+**Android preview on a physical phone, from any OS.** The phone needs an API address it can reach. For a development tunnel, install `cloudflared` on the computer running the API and run `cloudflared tunnel --url http://localhost:8080` in a separate terminal. Keep it running, open the generated HTTPS address followed by `/health` on the phone, and set `expo.extra.apiUrl` in `mobile/app.json` to that HTTPS address without `/health`. A phone’s `localhost` refers to the phone itself.
+
+From the checkout root, build the preview using your project’s Expo account and signing credentials:
+
+```text
+cd mobile
+npx eas-cli@latest build -p android --profile preview
+cd ..
+```
+
+Install the resulting APK on the test phone. With Android platform-tools on your PATH and USB debugging enabled, run `adb devices`, then `adb install -r "path/to/downloaded.apk"` using the actual file path. The URL is embedded at build time. If the tunnel URL changes, update the setting and rebuild the APK.
+
+**Optional shortcut for the existing WSL checkout.** If your project is at `~/beka` and PostgreSQL is installed as a service inside WSL, start it with `sudo service postgresql start`. Use the same root npm commands above. For a quick tunnel, the existing `set-tunnel.sh` helper edits `~/beka/mobile/app.json` and checks API reachability. From `~/beka`, run `bash set-tunnel.sh https://YOUR-ADDRESS.trycloudflare.com` with the actual tunnel URL. The existing WSL preview command from `mobile/` is `EAS_SKIP_AUTO_FINGERPRINT=1 npx eas-cli@latest build -p android --profile preview`.
+
+### Step 6 — Build, deploy and prepare recovery
 
 1. **Prepare a release.** Record the source revision and intended database. Provision the operator's HTTPS domains, persistent PostgreSQL database, evidence volume and service credentials. Review the legal/contact content and replace development URLs. Rotate previously exposed credentials before using real accounts.
 2. **Build the browser applications.** Install locked dependencies with `npm ci` and `npm --prefix landing ci`. Set the browser API base first, then run `npm run build`. Keep `app/dist` for the PWA and both `landing/dist/client` and `landing/dist/server` for the SSR site.
@@ -164,7 +778,7 @@ The API address is embedded in the APK. Restarting a quick tunnel can change its
 5. **Build native releases.** Replace the quick tunnel in `mobile/app.json` with the production API, e.g. `https://<app-host>/api` for the proxy layout above. From `mobile/` run `npx eas-cli@latest build -p android --profile production` or `npx eas-cli@latest build -p ios --profile production`. Test the signed artifacts internally before submitting them. The [store submission notes](docs/STORE-SUBMISSION.md) describe the remaining owner tasks.
 6. **Verify and recover.** Check public HTTPS health, browser deep links, administrator MFA, case routing and authenticated evidence access. Retain the previous web artifacts, backend release and database backup. If a release fails, check schema compatibility before switching back. Restoring a database backup can discard cases created after the backup; reconcile incoming cases with the response team before a restore.
 
-## Verification and troubleshooting
+### Step 7 — Verify the rebuilt system
 
 From the root, `npm --workspace backend test` runs the role-rule suite. From `backend/`, run `npx prisma validate` with a configured database URL. Run `npm run build` in the root for both web applications. From `mobile/`, run `npx expo export --platform android --platform ios` for native JavaScript bundle checks.
 
@@ -179,17 +793,86 @@ From the root, `npm --workspace backend test` runs the role-rule suite. From `ba
 | Evidence upload works but viewing fails | Check the protected upload route, URL prefix, authentication, persistent storage and file ownership metadata. |
 | Staff queue appears empty | Check the account's department, case assignment and role. A departmentless staff member sees unrouted cases. |
 
-**Release evidence still needed:** a signed device build using the intended API; a successful cancel and a complete alert on the physical phone; real SMS receipt; foreground/background tracking and stop behavior; offline account separation; an SMTP sign-in test; and an isolated restore of both database and evidence. Record the tested revision, device, environment and outcome without recording survivor identities or coordinates. Use consenting test recipients and a test response unit for delivery checks.
+---
 
-## Ownership transfer
+## Project Structure
 
-| Asset | What the incoming maintainer needs | Acceptance check |
+The browser and native clients call the same Express API. Prisma connects the API to PostgreSQL. Evidence files and their ownership metadata live in a separate upload directory. The public website is a separate server-rendered application. The repository root manages `app` and `backend` as npm workspaces. Landing and mobile have their own lockfiles and installation steps.
+
+| Path | Technology and responsibility | Start here when changing |
 | --- | --- | --- |
-| Repository | Access to `zcsifvps-projects/safeforall`, branch permissions and the deployed revision | Clone with the new maintainer's own account and build the same revision. |
-| Hosting, DNS and TLS | Owner-controlled VPS/host, DNS zone, certificates, process definitions and restart procedure | Locate both Node services and confirm which host serves each public route. |
-| PostgreSQL and uploads | Database role, migration history, backup access and evidence storage ownership | Restore into isolation and retrieve a test case and its authorized evidence. |
-| Expo and stores | Expo project membership, existing package identifiers, Android signing arrangements, Apple team and store permissions | Produce an internal build under the owning accounts. Preserve the existing application identifiers for an update. |
-| Email and SMS | Owner access to SMTP and SMSala accounts, verified sender, billing and delivery reporting | Receive an admin code and both PANIC messages using test recipients. |
-| Support, legal and optional AI | Monitored contact inbox, approved operator details and content, provider accounts and an authorized operational contact | Confirm who handles incidents, outages, failed notifications and credential rotation. |
+| [app](app/README.md) | React, Vite, React Router, Tailwind | Routes in `src/App.jsx`, staff interface in `src/console/`, REST client in `src/api/client.js` |
+| [mobile](mobile/README.md) | Expo SDK 54, React Native, Expo Router | Screens in `app/`, request and device logic in `src/`, native settings in `app.json`, build profiles in `eas.json` |
+| [backend](backend/README.md) | Express, Prisma, PostgreSQL | HTTP handlers in `src/routes/`, entity authorization in `src/policies.js`, role and department rules in `src/lib/rbac.js` |
+| [landing](landing/README.md) | TanStack Start, React, Vite, Hono | Public routes in `src/routes/`, operator/contact details in `src/lib/legal-config.ts`, production entry in `serve.mjs` |
+| [Database schema](backend/prisma/schema.prisma) | Prisma models and database enums | Migrations in `backend/prisma/migrations/`; first-admin and department setup in `backend/prisma/seed.js` |
+| [Upgrade notes](docs/UPGRADE.md) | Earlier department migration and smoke checks | Read when upgrading an older installation |
+| [WhatsApp reference](docs/whatsapp-intake.md) | Archived intake conversation for future work | Incoming WhatsApp intake is disabled. The API returns HTTP 501. |
 
-Keep credentials in the operator's secret store. Record ownership and recovery contacts there. Hand over a tested release revision, configuration key names, restore instructions and the final test record alongside this guide.
+---
+
+## Environment Variables Checklist
+
+### Backend, database and integrations
+
+Use [backend/.env.example](backend/.env.example) for the starting keys. The API and Prisma commands must see the same database URL. Store production secrets in the service environment. Commit example values only.
+
+| Location | Setting | Meaning |
+| --- | --- | --- |
+| Backend | `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN` | PostgreSQL connection, token signing secret and token lifetime. Production startup requires a signing secret of at least 32 characters. |
+| Backend | `NODE_ENV`, `PORT`, `CORS_ORIGINS` | Set production mode and allowed browser origins. The API defaults to port 8080. |
+| Initial seed | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Bootstrap the designated owner. The production seed requires a strong password of at least 12 characters. |
+| Backend email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Registration, reset, setup and admin sign-in codes. Keep admin MFA enabled in production. |
+| Backend SMS | `AFRICALA_API_TOKEN`, `SMS_SENDER_ID` | SMSala credentials and registered sender identity. The code defaults the sender to `AlaTech`. |
+| Evidence | `UPLOAD_DIR`, `MAX_UPLOAD_BYTES`, `PUBLIC_UPLOAD_BASE` | Persistent storage path, size limit and URL prefix. The URL prefix must reach the protected Express handler. |
+| Backend integrations | `ESCALATION_MINUTES`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `AI_ENABLED` | Escalation threshold and optional AI configuration. Review external data processing before enabling AI for real cases. |
+| Admin authentication | `ADMIN_MFA` | Controls administrator email verification at login. Verify SMTP before enabling production access. |
+| Consent | `CONSENT_VERSION` | Identifies the consent text version recorded by account flows. |
+| AI models | `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `GROQ_MODEL`, `AI_TIMEOUT_MS` | Optional model and timeout overrides. Check provider availability for the configured models. |
+
+The default token lifetime is `7d`. SMTP defaults to port `587`. Administrator MFA is enabled unless `ADMIN_MFA=off`. The default AI request timeout is `12000` milliseconds. The example environment sets the upload limit to 25 MiB. If `MAX_UPLOAD_BYTES` is absent, the route falls back to 8 MiB. The `LLM_PROVIDER` entry in the example is a legacy placeholder. Configure the provider-specific keys above for the current AI implementation.
+
+### Browser, public website and native builds
+
+| Component | Setting | Where to set it |
+| --- | --- | --- |
+| Vite browser app | `VITE_API_BASE_URL` | Build-time public API prefix, normally `/api`. Start from [app/.env.example](app/.env.example). |
+| Vite development proxy | `BACKEND_URL` | Development process environment when forwarding to a different API target. |
+| Public SSR site | `HOST`, `PORT` | Landing service environment. Defaults are `0.0.0.0` and `3000`. |
+| Expo client | `expo.extra.apiUrl`, `expo.extra.eas.projectId` | Build configuration in [mobile/app.json](mobile/app.json). The API address must be reachable from the phone. |
+| EAS preview command | `EAS_SKIP_AUTO_FINGERPRINT` | Set to `1` in the optional WSL preview shortcut. Build profiles are in [mobile/eas.json](mobile/eas.json). |
+
+---
+
+## Login Portals
+
+| Audience | Configured destination | Local route |
+| --- | --- | --- |
+| Survivor | [Sign in](https://app.safe4all.online/beka/login) or [register](https://app.safe4all.online/beka/register) | [Local survivor login](http://localhost:5173/beka/login) |
+| Responder or department administrator | [Staff console](https://app.safe4all.online/console) | [Local console](http://localhost:5173/console) |
+| Super administrator | [Staff console](https://app.safe4all.online/console), using the platform account | [Local console](http://localhost:5173/console) |
+| Native user | Installed BEKA app, with the API address embedded at build time | Use the phone tunnel or a reachable test API. |
+| Public visitor | [Safe4All website](https://safe4all.online) | [Local public site](http://localhost:3000) |
+
+---
+
+## Roadmap
+
+The following are release checks and deferred work visible in this revision. Record the tested commit, environment, device and outcome for each release check.
+
+| Area | Next verifiable milestone |
+| --- | --- |
+| Physical-device testing | Test a signed build against the intended API. Verify countdown cancellation, a confirmed alert, denied GPS permission, per-contact location privacy, tracking and **I'm safe**. |
+| Offline replay | Verify one case after reconnection. Resolve replay ownership for legacy queue entries and ordinary reports before shared-device use with real accounts. |
+| Provider delivery | Using designated test contacts and response units, confirm SMS receipt for both groups and receipt of administrator MFA email. Review SMS logging for exposure of numbers and message text. |
+| Deployment recovery | Restore a database and its evidence files together in isolation. Verify private file access, role boundaries, deep links and the deployed API base. |
+| Mobile release | Replace the temporary API address, complete internal Android/iOS testing and record store submission and signing ownership. |
+| Deferred integrations | WhatsApp intake has an archived reference. Native push registration is disabled. Any activation requires a separate implementation and delivery test. |
+
+---
+
+## Author
+
+BEKA · Safe4All lists the **Zambian Cybersecurity Initiative Foundation (ZCSIF)** as its operator. The repository commit history records individual contributions.
+
+[Project repository](https://github.com/zcsifvps-projects/safeforall) · [Project contact](mailto:support@safe4all.zm) · [Operator details](landing/src/lib/legal-config.ts)

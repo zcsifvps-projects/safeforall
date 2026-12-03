@@ -67,6 +67,7 @@ router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
 
     const { is_silent, client_idempotency_key } = req.body || {};
     const { lat, lng } = coords(req.body?.location_lat, req.body?.location_lng);
+    // Scope replay keys to the signed-in account before looking up a saved alert.
     const key = client_idempotency_key ? `${req.user.id}:${String(client_idempotency_key).slice(0, 80)}` : null;
 
     if (key) {

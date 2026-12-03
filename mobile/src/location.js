@@ -70,6 +70,8 @@ export async function currentPosition(timeoutMs = 5000) {
 }
 
 export async function startTracking(caseId) {
+  // Permission checks can finish after tracking stops or another case starts.
+  // Only the current attempt may keep a foreground watcher.
   const version = ++trackingVersion;
   foregroundWatch?.remove();
   foregroundWatch = null;
