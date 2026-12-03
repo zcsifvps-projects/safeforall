@@ -568,6 +568,8 @@ Public registration is for survivors. To set up staff, sign in to the console, o
 5. **Dispatch notifications.** After commit, the API uses the existing SMSala integration for active response units with on-call status `available` and the survivor's saved contacts. Unit SMS includes the case reference. Contacts receive coordinates only where their own sharing setting permits it. The API also creates staff notifications and attempts push for eligible registered devices. Mobile push registration is currently disabled.
 6. **Confirm and track.** Mobile checks the returned success flag and case ID. Feedback distinguishes a confirmed case, delivery problems and a locally saved alert. Silent Mode uses quiet feedback. A confirmed case can start foreground location updates; background updates require separate OS permission. **I'm safe** stops tracking. The phone's SMS composer is never part of this flow.
 
+A survivor who has signed in online with this version can reopen the app offline and queue an incident report. On reconnect, app resume or the next retry while the app is running, the queue checks the signed-in account before sending each item. A phone without internet cannot reach the backend or SMS provider. After the server accepts PANIC, dispatch can proceed even if the app closes. Force-closing the app before submission leaves the item pending until BEKA runs again.
+
 ### What the emergency response means
 
 | Mobile or API result | Meaning for the caller |
@@ -769,7 +771,11 @@ Install the resulting APK on the test phone. With Android platform-tools on your
 
 **Optional shortcut for the existing WSL checkout.** If your project is at `~/beka` and PostgreSQL is installed as a service inside WSL, start it with `sudo service postgresql start`. Use the same root npm commands above. For a quick tunnel, the existing `set-tunnel.sh` helper edits `~/beka/mobile/app.json` and checks API reachability. From `~/beka`, run `bash set-tunnel.sh https://YOUR-ADDRESS.trycloudflare.com` with the actual tunnel URL. The existing WSL preview command from `mobile/` is `EAS_SKIP_AUTO_FINGERPRINT=1 npx eas-cli@latest build -p android --profile preview`.
 
+**Stable test address.** A named Cloudflare Tunnel can publish a test subdomain on your existing domain to the local API at `http://localhost:8080`. Set the mobile API base to that HTTPS hostname and rebuild the preview once. Keep the tunnel and API running for device tests.
+
 ### Step 6 — Build, deploy and prepare recovery
+
+For a shared VPS with Node 20, install a current patched Node 22.x (22.13 or later) in a BEKA-specific directory or container. Use that runtime for dependency installation, builds, migrations and both Node services. In a service definition set the executable to the absolute BEKA Node path and set its working directory to `backend/` or `landing/`. Existing applications can keep their configured Node paths.
 
 1. **Prepare a release.** Record the source revision and intended database. Provision the operator's HTTPS domains, persistent PostgreSQL database, evidence volume and service credentials. Review the legal/contact content and replace development URLs. Rotate previously exposed credentials before using real accounts.
 2. **Build the browser applications.** Install locked dependencies with `npm ci` and `npm --prefix landing ci`. Set the browser API base first, then run `npm run build`. Keep `app/dist` for the PWA and both `landing/dist/client` and `landing/dist/server` for the SSR site.
@@ -788,7 +794,7 @@ From the root, `npm --workspace backend test` runs the role-rule suite. From `ba
 | Admin sign-in code never arrives | Verify SMTP delivery and sender configuration. API logs and the email provider distinguish a rejected request from mail delivery delay. |
 | HELP cancelled during countdown | No request, queued event or case. Confirm with the web console before testing a complete activation. |
 | Location denied | No repeated permission prompt during HELP. With connectivity the case can be created without coordinates. Check Settings → Safety → Enable location. |
-| Repeated taps, timeout or reconnect | Verify one case for the original key and that an offline item leaves the queue after a confirmed response. Test account switching with pending items. Older queue entries and ordinary incident reports can lack an owner; resolve cross-account replay before using a shared device with real reports. |
+| Repeated taps, timeout or reconnect | Verify one case for the original key and that an offline item leaves the queue after a confirmed response. Test account switching with pending items. Reports and alerts replay only for their recorded account. Older ownerless entries stay on the phone without being submitted. |
 | Case appears but no SMS arrives | Check the API token, sender ID, available active units, the survivor's contacts and provider response. Test actual receipt with designated numbers for both groups. Review log access and message-content redaction before enabling live alerts. |
 | Evidence upload works but viewing fails | Check the protected upload route, URL prefix, authentication, persistent storage and file ownership metadata. |
 | Staff queue appears empty | Check the account's department, case assignment and role. A departmentless staff member sees unrouted cases. |
@@ -863,7 +869,7 @@ The following are release checks and deferred work visible in this revision. Rec
 | Area | Next verifiable milestone |
 | --- | --- |
 | Physical-device testing | Test a signed build against the intended API. Verify countdown cancellation, a confirmed alert, denied GPS permission, per-contact location privacy, tracking and **I'm safe**. |
-| Offline replay | Verify one case after reconnection. Resolve replay ownership for legacy queue entries and ordinary reports before shared-device use with real accounts. |
+| Offline replay | Verify one case after reconnection. Verify that a second account cannot send the first account’s queued items, including after a cold start. |
 | Provider delivery | Using designated test contacts and response units, confirm SMS receipt for both groups and receipt of administrator MFA email. Review SMS logging for exposure of numbers and message text. |
 | Deployment recovery | Restore a database and its evidence files together in isolation. Verify private file access, role boundaries, deep links and the deployed API base. |
 | Mobile release | Replace the temporary API address, complete internal Android/iOS testing and record store submission and signing ownership. |

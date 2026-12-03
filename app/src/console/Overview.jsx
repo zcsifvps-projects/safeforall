@@ -47,9 +47,9 @@ export default function Overview() {
                   <span className="h-2.5 w-2.5 rounded-full bg-red-500 animate-pulse shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">Panic alert · {ago(a.created_date)}</p>
-                    <p className="text-sm text-muted-foreground truncate">{a.location_lat != null ? "Location shared" : "No location"}</p>
+                    <p className="text-sm text-muted-foreground truncate">{mapsLink(a.case_location || a) ? "Location shared" : "No location"}</p>
                   </div>
-                  {mapsLink(a) ? <a href={mapsLink(a)} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-foreground" aria-label="Open map"><MapPin className="h-4 w-4" /></a> : null}
+                  {mapsLink(a.case_location || a) ? <a href={mapsLink(a.case_location || a)} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-foreground" aria-label="Open map"><MapPin className="h-4 w-4" /></a> : null}
                   {a.linked_case_id ? <Button variant="outline" size="sm" asChild><Link to={`/console/cases/${a.linked_case_id}`}>Open</Link></Button> : null}
                   <Button size="sm" onClick={() => take(a)}>Take</Button>
                 </li>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Alert, Pressable, Linking, TextInput, Animated, PanResponder, Easing, Platform } from "react-native";
+import { View, Alert, Pressable, Linking, TextInput, Animated, PanResponder, Easing, Platform, PermissionsAndroid } from "react-native";
 import { useFocusEffect } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Contacts from "expo-contacts";
@@ -71,7 +71,15 @@ export default function ContactsScreen() {
 
   const pick = async () => {
     try {
-      // iPhone's contact chooser needs no permission. On Android BEKA never reads the contact list at all.
+      if (Platform.OS === "android") {
+        const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_CONTACTS);
+        if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
+          const blocked = permission === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN;
+          Alert.alert("Contacts access", "You can enter the number manually or allow contacts access in Settings.",
+            blocked ? [{ text: "Enter manually" }, { text: "Settings", onPress: () => Linking.openSettings() }] : undefined);
+          return;
+        }
+      }
       const c = await Contacts.presentContactPickerAsync(); if (!c) return;
       const num = c.phoneNumbers?.[0]?.number;
       if (!num) return Alert.alert("No number", "That contact has no phone number saved.");
@@ -152,7 +160,7 @@ export default function ContactsScreen() {
 
       <Sheet visible={!!form} onClose={close} title={form?.id ? "Edit contact" : "Add contact"}>
         {form ? (<>
-          {!form.id && Platform.OS === "ios" ? <Btn title="Choose from my contacts" kind="soft" icon={<ContactRound size={20} color={C.text} />} onPress={pick} /> : null}
+          {!form.id && (Platform.OS === "ios" || Platform.OS === "android") ? <Btn title="Choose from my contacts" kind="soft" icon={<ContactRound size={20} color={C.text} />} onPress={pick} /> : null}
           <Input label="Name" value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} autoCapitalize="words" />
           <PhoneInput value={form.phone} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} />
           <Input label="Relationship (optional)" value={form.relationship} onChangeText={(v) => setForm({ ...form, relationship: v })} autoCapitalize="words" placeholder="Sister, friend…" />

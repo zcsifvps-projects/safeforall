@@ -27,7 +27,7 @@ export async function sendSms(destination, message, messageType = 1) {
   const destinationAddress = stripPlus(destination);
 
   if (!apiToken) {
-    console.warn(`[sms] AFRICALA_API_TOKEN not set — skipping SMS to ${destinationAddress}: "${message.slice(0, 60)}..."`);
+    console.warn("[sms] skipped: missing AFRICALA_API_TOKEN");
     return { ok: false, skipped: true, status: 0, body: "no api token" };
   }
 
@@ -39,15 +39,13 @@ export async function sendSms(destination, message, messageType = 1) {
     `&sourceAddress=${encodeURIComponent(SENDER_ID)}` +
     `&messageText=${encodeURIComponent(message)}`;
 
-  const masked = destinationAddress.replace(/^(\d{5})\d+(\d{2})$/, "$1*****$2");
   try {
     const response = await fetch(url, { method: "GET" });
     const body = await response.text();
-    // Always log what the SMS provider said, so you can see whether a message was accepted.
-    console.log(`[sms] to ${masked} -> HTTP ${response.status} ${response.ok ? "OK" : "FAILED"} | ${body.replace(/\s+/g, " ").slice(0, 200)}`);
+    console.log(`[sms] provider HTTP ${response.status}`);
     return { ok: response.ok, status: response.status, body: body.slice(0, 500) };
   } catch (err) {
-    console.error(`[sms] to ${masked} -> NETWORK ERROR ${String(err).slice(0, 200)}`);
+    console.error("[sms] provider network error");
     return { ok: false, status: 0, body: String(err).slice(0, 500) };
   }
 }

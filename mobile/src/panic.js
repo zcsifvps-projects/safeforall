@@ -1,4 +1,4 @@
-import { api, getToken } from "./api";
+import { api, getToken, getSessionOwner } from "./api";
 import { currentPosition, startTracking } from "./location";
 import { enqueue, pendingPanic } from "./offlineQueue";
 
@@ -33,7 +33,7 @@ async function submit(owner, silent) {
     location_captured_at: pos ? new Date().toISOString() : null,
     client_idempotency_key: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
   };
-  if (!token || getToken() !== token) throw new Error("Sign in again to send the alert.");
+  if (!token || !owner || getSessionOwner() !== owner || getToken() !== token) throw new Error("Sign in again to send the alert.");
   try {
     return { result: await deliverPanic(payload) };
   } catch (error) {
@@ -52,13 +52,14 @@ export function sendPanic({ owner, silent = false }) {
   return submissions.get(owner);
 }
 
-export function panicNotice({ result, queued, serverError, error }) {
+export function panicNotice({ result, queued, serverError, error }, title) {
   if (queued) return { tone: "warn", text: serverError
     ? "Alert not confirmed. Saved for retry."
     : "Saved offline. Will send automatically when connection is restored." };
   if (!result) return { tone: "warn", text: `Alert not confirmed. ${error}` };
+  const heading = title?.trim() ? title.trim() + "\n" : "";
   const ref = result.case_ref ? ` Case ${result.case_ref}.` : "";
-  if (result.delivery?.channels_failed) return { tone: "warn", text: `Alert received.${ref} Notification delivery was not confirmed.` };
+  if (result.delivery?.channels_failed) return { tone: "warn", text: `${heading}Alert received.${ref} Notification delivery was not confirmed.` };
   const notified = result.staff_notified > 0 ? " Responders notified." : "";
-  return { tone: "ok", text: `Alert sent.${ref}${notified}` };
+  return { tone: "ok", text: `${heading}Alert sent.${ref}${notified}` };
 }

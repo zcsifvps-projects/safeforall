@@ -18,6 +18,25 @@ export function Text({ style, ...p }) {
 }
 
 // Large title on the page, like iOS. Pass back for pages you open from another page.
+function FormScroll({ children, ...props }) {
+  const scroll = useRef(null);
+  const field = useRef(null);
+  const reveal = () => {
+    const input = field.current;
+    if (input && input === TextInput.State.currentlyFocusedInput()) {
+      scroll.current?.scrollResponderScrollNativeHandleToKeyboard(input, 16, true);
+    }
+  };
+  useEffect(() => {
+    const listener = Keyboard.addListener("keyboardDidShow", reveal);
+    return () => listener.remove();
+  }, []);
+  return <ScrollView {...props} ref={scroll} onFocus={() => {
+    field.current = TextInput.State.currentlyFocusedInput();
+    if (Keyboard.isVisible()) requestAnimationFrame(reveal);
+  }}>{children}</ScrollView>;
+}
+
 export function Screen({ title, subtitle, back, right, children, scroll = true, pad = true, bg, onRefresh, refreshing = false, scrollEnabled = true }) {
   const ins = useSafeAreaInsets(); const router = useRouter(); const tab = useContext(TabInset);
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)"));
@@ -39,14 +58,14 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
   );
   return (
     <View style={{ flex: 1, backgroundColor: bg || C.bg }}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         {scroll ? (
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} scrollEnabled={scrollEnabled}
+          <FormScroll keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} scrollEnabled={scrollEnabled}
             contentContainerStyle={{ paddingBottom: 28 + tab + (tab ? 0 : ins.bottom) }}
             refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} /> : undefined}>
             {top}
             <View style={pad ? { paddingHorizontal: S.pad } : undefined}>{children}</View>
-          </ScrollView>
+          </FormScroll>
         ) : (<>{top}<View style={[{ flex: 1 }, pad && { paddingHorizontal: S.pad }]}>{children}</View></>)}
       </KeyboardAvoidingView>
     </View>
@@ -141,13 +160,6 @@ export function Sheet({ visible, onClose, title, children }) {
   const ins = useSafeAreaInsets();
   const y = useRef(new Animated.Value(900)).current; const op = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
-  // A Modal is its own window, so the phone doesn't move it above the keyboard. We lift it ourselves.
-  const [kb, setKb] = useState(0);
-  useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (e) => setKb(e.endCoordinates?.height || 0));
-    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setKb(0));
-    return () => { show.remove(); hide.remove(); };
-  }, []);
   useEffect(() => {
     if (visible) {
       setMounted(true);
@@ -159,19 +171,17 @@ export function Sheet({ visible, onClose, title, children }) {
   if (!mounted) return null;
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <View style={{ flex: 1, justifyContent: "flex-end" }}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, justifyContent: "flex-end" }}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.scrim, opacity: op }]}><Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" /></Animated.View>
-        <View>
-          <Animated.View style={{ transform: [{ translateY: y }], backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: Math.min(Dimensions.get("window").height * 0.9, Dimensions.get("window").height - kb - ins.top - 16), paddingBottom: kb ? kb + 8 : ins.bottom + 12 }}>
+          <Animated.View style={{ transform: [{ translateY: y }], backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: "90%", paddingBottom: ins.bottom + 12 }}>
             <View style={{ alignItems: "center", paddingTop: 8 }}><View style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: C.border }} /></View>
             <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6 }}>
               <Text style={{ flex: 1, fontSize: 22, fontWeight: "700", letterSpacing: -0.4 }}>{title}</Text>
               <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close" style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: C.mutedBg, alignItems: "center", justifyContent: "center" }}><X size={16} color={C.muted} /></Pressable>
             </View>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 10 }}>{children}</ScrollView>
+            <FormScroll keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 10 }}>{children}</FormScroll>
           </Animated.View>
-        </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -222,8 +232,8 @@ export function AuthShell({ title = "Welcome to BEKA", subtitle = "Your safety, 
           <Path d="M0 55 C 80 90, 160 70, 230 55 C 300 40, 340 50, 375 60 L 375 80 L 0 80 Z" fill={B.authBg} />
         </Svg>
       </View>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 28, paddingTop: 16, paddingBottom: 32 + ins.bottom, width: "100%", maxWidth: 440, alignSelf: "center" }}>{children}</ScrollView>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <FormScroll keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 28, paddingTop: 16, paddingBottom: 32 + ins.bottom, width: "100%", maxWidth: 440, alignSelf: "center" }}>{children}</FormScroll>
       </KeyboardAvoidingView>
     </LinearGradient>
   );

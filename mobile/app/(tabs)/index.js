@@ -132,7 +132,7 @@ export default function Home() {
     setState("sending");
     const outcome = await sendPanic({ owner: user.id, silent });
     setState("idle");
-    const notice = panicNotice(outcome);
+    const notice = panicNotice(outcome, user?.emergency_title);
     setQuietNotice(silent ? notice.text : "");
     if (!silent || outcome.error) toast(notice.text, { tone: notice.tone, ms: 6000 });
     if (outcome.result) {

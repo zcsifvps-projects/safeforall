@@ -108,7 +108,7 @@ export default function SettingsScreen() {
         <Input label="First name" value={f.first_name} onChangeText={(v) => setF({ ...f, first_name: v })} autoCapitalize="words" />
         <Input label="Last name" value={f.last_name} onChangeText={(v) => setF({ ...f, last_name: v })} autoCapitalize="words" />
         <PhoneInput label="Phone" value={f.phone} onChange={(v) => setF((x) => ({ ...x, phone: v }))} />
-        <Input label="Alert message" value={f.emergency_title} onChangeText={(v) => setF({ ...f, emergency_title: v })} placeholder="I need help" autoCapitalize="sentences" />
+        <Input label="Alert confirmation title" value={f.emergency_title} onChangeText={(v) => setF({ ...f, emergency_title: v })} placeholder="I need help" autoCapitalize="sentences" />
         <Text style={{ color: C.muted, fontSize: 13, marginBottom: 16 }}>Signed in as {user?.email}</Text>
         <Err>{err}</Err>
         <Btn title="Save" onPress={saveProfile} busy={saving} />

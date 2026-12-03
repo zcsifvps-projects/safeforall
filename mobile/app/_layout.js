@@ -55,18 +55,19 @@ function Gate() {
     if (!user) return;
     const retry = () => flushQueue(user.id, deliverPanic, (outcome, silent) => {
       if (silent && outcome.result) return;
-      const notice = panicNotice(outcome);
+      const notice = panicNotice(outcome, user?.emergency_title);
       toast(notice.text, { tone: notice.tone });
     }).catch(() => {});
     retry();
     const unsub = watchConnectivity(retry);
+    const resume = AppState.addEventListener("change", (state) => { if (state === "active") retry(); });
     const timer = setInterval(retry, 60000);
     const sub = Notifications.addNotificationResponseReceivedListener((r) => {
       const caseId = r.notification.request.content.data?.case_id;
       if (user.role === "survivor" || user.role === "user") { if (caseId) router.push(`/case/${caseId}`); }
       else router.push("/staff");
     });
-    return () => { clearInterval(timer); unsub(); sub.remove(); };
+    return () => { clearInterval(timer); unsub(); resume.remove(); sub.remove(); };
   }, [user]);
 
   if (user && locked) return <LockScreen onUnlock={() => setLocked(false)} />;

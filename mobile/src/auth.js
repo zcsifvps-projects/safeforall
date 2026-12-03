@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { api, loadToken, setToken, setUnauthorizedHandler } from "./api";
+import { api, loadToken, getToken, rememberProfile, offlineProfile, setToken, setUnauthorizedHandler } from "./api";
 import { registerForPush, unregisterPush } from "./push";
 import { stopTracking } from "./location";
 
@@ -17,8 +17,18 @@ export function AuthProvider({ children }) {
   }, []);
 
   const refresh = useCallback(async () => {
-    try { const me = await api("GET", "/auth/me"); setUser(me); return me; }
-    catch (e) { if (e.status === 401) await signOutLocal(); return null; }
+    const expected = getToken();
+    let me;
+    try {
+      me = await api("GET", "/auth/me");
+      await rememberProfile(expected, me).catch(() => {});
+    } catch (e) {
+      if (!e.network) return null;
+      me = await offlineProfile(expected).catch(() => null);
+    }
+    if (!expected || getToken() !== expected || !me) return null;
+    setUser(me);
+    return me;
   }, [signOutLocal]);
 
   useEffect(() => {

@@ -17,15 +17,17 @@ export default function Alerts() {
     qc.invalidateQueries();
   };
   const Row = ({ a, active }) => (
-    <li className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-4">
-      {active ? <span className="h-2.5 w-2.5 rounded-full bg-red-500 animate-pulse" /> : <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />}
+    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-4 py-4 sm:flex sm:flex-wrap sm:items-center sm:gap-x-5 sm:px-5">
+      {active ? <span className="mt-2 sm:mt-0 h-2.5 w-2.5 rounded-full bg-red-500 animate-pulse" /> : <span className="mt-2 sm:mt-0 h-2.5 w-2.5 rounded-full bg-emerald-500" />}
       <div className="min-w-0 flex-1">
         <p className="font-medium">{active ? "Waiting for a responder" : `Taken by ${a.responder_name || a.responder_email || "someone"}`}</p>
         <p className="text-sm text-muted-foreground">{when(a.created_date)} · {ago(a.created_date)}{a.is_silent ? " · silent alert" : ""}</p>
       </div>
-      {mapsLink(a) ? <a href={mapsLink(a)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"><MapPin className="h-4 w-4" />Map<ExternalLink className="h-3 w-3" /></a> : <Dot color="bg-zinc-400" label="No location" />}
+      <div className="col-span-2 flex flex-wrap items-center gap-2 sm:gap-4">
+      {mapsLink(a.case_location || a) ? <a href={mapsLink(a.case_location || a)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"><MapPin className="h-4 w-4" />Map<ExternalLink className="h-3 w-3" /></a> : <Dot color="bg-zinc-400" label="No location" />}
       {a.linked_case_id ? <Button variant="outline" size="sm" asChild><Link to={`/console/cases/${a.linked_case_id}`}>Open case</Link></Button> : null}
       {active ? <Button size="sm" onClick={() => take(a)}>Take this alert</Button> : null}
+      </div>
     </li>
   );
   return (

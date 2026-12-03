@@ -212,6 +212,18 @@ router.get("/:name", async (req, res, next) => {
     const rows = await model.findMany({
       where, orderBy: parseSort(req.query.sort, fields), take: parseLimit(req.query.limit), skip: parseSkip(req.query.skip),
     });
+    // Tracking updates the case after the initial alert. Expose its last fix only to staff
+    // who can read that case, without changing the alert's original location snapshot.
+    if (req.params.name === "PanicAlert" && isStaff(req.user) && rows.length) {
+      const ids = rows.map((r) => r.linked_case_id).filter(Boolean);
+      const scope = await readScope("Case", policies.Case, req.user);
+      const cases = await prisma.case.findMany({
+        where: { AND: [scope, { id: { in: ids }, location_lat: { not: null }, location_lng: { not: null } }] },
+        select: { id: true, location_lat: true, location_lng: true },
+      });
+      const positions = new Map(cases.map(({ id, ...position }) => [id, position]));
+      for (const row of rows) row.case_location = positions.get(row.linked_case_id) || null;
+    }
     res.json(rows.map((r) => shape(req.params.name, policy, req.user, r)));
   } catch (e) { next(e); }
 });

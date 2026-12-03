@@ -132,6 +132,10 @@ router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
     // responder acknowledging the case are separate events.
     const staffNotified = staffResult.push + unitResults.filter((r) => r.ok).length;
     const contactsNotified = smsResults.filter((r) => r.ok).length;
+    console.info("[panic] case created", {
+      initialFix: Boolean(mapsLink), contactSmsHttpOk: contactsNotified, contactsAttempted: contacts.length,
+      unitSmsHttpOk: unitResults.filter((r) => r.ok).length, unitsAttempted: unitResults.length,
+    });
     res.json({
       success: true, case_id: newCase.id, case_ref: newCase.case_id, alert_id: panicAlert.id,
       contacts_total: contacts.length, contacts_notified: contactsNotified, staff_notified: staffNotified,
@@ -149,18 +153,36 @@ router.post("/submitReport", requireAuth, async (req, res, next) => {
     const { lat, lng } = coords(b.location_lat, b.location_lng);
     const anon = !!b.is_anonymous;
 
-    const newCase = await prisma.$transaction(async (tx) => createCaseWithRef({
-      department_id: await routeDepartment(tx, b.incident_type), incident_type: b.incident_type, description: String(b.description).slice(0, 8000),
-      status: "received", risk_level: ["low", "medium", "high", "critical"].includes(b.risk_level) ? b.risk_level : "medium",
-      is_anonymous: anon,
-      // The reporter is always the signed-in user; the body cannot name someone else.
-      reporter_email: anon ? null : req.user.email, reporter_user_id: anon ? null : req.user.id,
-      survivor_name: b.survivor_name || null, survivor_contact: b.survivor_contact || null,
-      location_lat: lat, location_lng: lng, location_captured_at: b.location_captured_at || null,
-      location_description: b.location_description || null,
-      attachments: Array.isArray(b.attachments) ? b.attachments.filter((x) => typeof x === "string").slice(0, 20) : [],
-      report_source: "report", channel: "app", created_by: req.user.email,
-    }, tx));
+    const key = typeof b.client_idempotency_key === "string" && b.client_idempotency_key
+      ? `${req.user.id}:${b.client_idempotency_key.slice(0, 80)}` : null;
+    const findExisting = () => prisma.case.findUnique({ where: { client_idempotency_key: key } });
+    const confirm = (c) => res.json({ success: true, case_id: c.id, case_ref: c.case_id, idempotent: true });
+    if (key) {
+      const existing = await findExisting();
+      if (existing) return confirm(existing);
+    }
+    let newCase;
+    try {
+      newCase = await prisma.$transaction(async (tx) => createCaseWithRef({
+        client_idempotency_key: key,
+        department_id: await routeDepartment(tx, b.incident_type), incident_type: b.incident_type, description: String(b.description).slice(0, 8000),
+        status: "received", risk_level: ["low", "medium", "high", "critical"].includes(b.risk_level) ? b.risk_level : "medium",
+        is_anonymous: anon,
+        // The reporter is always the signed-in user; the body cannot name someone else.
+        reporter_email: anon ? null : req.user.email, reporter_user_id: anon ? null : req.user.id,
+        survivor_name: b.survivor_name || null, survivor_contact: b.survivor_contact || null,
+        location_lat: lat, location_lng: lng, location_captured_at: b.location_captured_at || null,
+        location_description: b.location_description || null,
+        attachments: Array.isArray(b.attachments) ? b.attachments.filter((x) => typeof x === "string").slice(0, 20) : [],
+        report_source: "report", channel: "app", created_by: req.user.email,
+      }, tx));
+    } catch (error) {
+      if (key && error.code === "P2002") {
+        const existing = await findExisting();
+        if (existing) return confirm(existing);
+      }
+      throw error;
+    }
     await alertStaff({ departmentId: newCase.department_id, title: "New incident report", body: `A new ${b.incident_type} report (${newCase.case_id}) was submitted.`, type: "case_update", relatedCaseId: newCase.id, urgent: newCase.risk_level === "high" || newCase.risk_level === "critical" });
     res.json({ success: true, case_id: newCase.id, case_ref: newCase.case_id });
     // Background AI triage: can only raise the risk level, then re-alerts staff if it became high/critical.

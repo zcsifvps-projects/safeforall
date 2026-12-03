@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
-import { api, getToken } from "./api";
+import { api, getToken, getSessionOwner } from "./api";
 
 const KEY = "beka_queue";
 const read = async () => JSON.parse((await AsyncStorage.getItem(KEY)) || "[]");
@@ -18,11 +18,13 @@ function update(change) {
 }
 
 export async function pendingPanic(owner) {
+  if (!owner || owner !== getSessionOwner()) return null;
   await writes;
-  return (await read()).find((item) => item.fn === "triggerEmergency" && (!item.owner || item.owner === owner));
+  return (await read()).find((item) => item.fn === "triggerEmergency" && item.owner === owner);
 }
 
 export function enqueue(fn, payload, owner) {
+  if (!owner) return Promise.reject(new Error("Cannot save without an account."));
   return update((items) => [...items, { id: `${Date.now()}-${Math.random()}`, fn, payload, owner, ts: Date.now() }]);
 }
 
@@ -31,18 +33,22 @@ export function flushQueue(owner, deliverPanic, onPanic) {
   const run = drain.then(async () => {
     await writes;
     for (const item of await read()) {
-      if (!token || getToken() !== token) return;
-      if (item.owner && item.owner !== owner) continue;
+      if (!owner || getSessionOwner() !== owner || !token || getToken() !== token) return;
+      // Older ownerless entries cannot safely be attributed to anyone on a shared phone.
+      if (item.owner !== owner) continue;
       const panic = item.fn === "triggerEmergency";
       let outcome;
       try {
         if (panic) outcome = { result: await deliverPanic(item.payload) };
-        else await api("POST", `/functions/${item.fn}`, item.payload);
+        else {
+          const result = await api("POST", `/functions/${item.fn}`, item.payload);
+          if (!result?.success || !result.case_id) continue;
+        }
       } catch (error) {
         if (error.network || error.status >= 500 || error.status === 401 || error.status === 429) continue;
         outcome = { error: error.message };
       }
-      await update((items) => items.filter((x) => !(x.id === item.id && x.ts === item.ts && x.fn === item.fn &&
+      await update((items) => items.filter((x) => !(x.owner === owner && x.id === item.id && x.ts === item.ts && x.fn === item.fn &&
         x.payload.client_idempotency_key === item.payload.client_idempotency_key)));
       if (panic && getToken() === token) onPanic(outcome, item.payload.is_silent);
     }
