@@ -22,6 +22,7 @@ export const policies = {
       "status", "assigned_responder", "assigned_responder_name", "assigned_unit_id", "assigned_unit_name",
       "resolution_notes", "resolved_at", "acknowledged_at", "acknowledged_by", "dispatched_at",
       "escalation_count", "risk_level", "report_source", "case_id", "client_idempotency_key", "ai_summary",
+      "unclaimed_since", "escalation_level", "claim_round",
     ],
   },
   CaseUpdate: { create: "staff", read: "staff+own", write: "staff+own", scope: "caseLinked" },

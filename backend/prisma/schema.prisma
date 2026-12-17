@@ -324,6 +324,12 @@ model Case {
   acknowledged_by        String?
   dispatched_at          String?
   escalation_count       Int      @default(0)
+  // Claiming (lib/accountability.js). A case is unclaimed while nobody is assigned. The clock
+  // starts at unclaimed_since (or creation); every 5 minutes unclaimed it escalates one level,
+  // up to 3. Releasing a case starts a new round with a fresh clock.
+  unclaimed_since        DateTime?
+  escalation_level       Int      @default(0)
+  claim_round            Int      @default(0)
   report_source          ReportSource @default(report)
   channel                Channel  @default(app)
   client_idempotency_key String?  @unique
@@ -598,4 +604,32 @@ model AuthRefreshToken {
   used_at      DateTime?
 
   @@index([session_id])
+}
+
+// Every staff member alerted about a case, per claiming round, and what came of it.
+//   outcome: claimed       they took it
+//            taken_by_other someone else took it before their deadline passed
+//            missed        they were on duty, alerted, and nobody had taken it when the deadline
+//                          passed (they are asked why: reason_code / reason_note)
+// Off-duty staff are alerted as backup but never marked missed.
+model AlertRecipient {
+  id            String    @id @default(cuid())
+  case_id       String
+  claim_round   Int       @default(0)
+  staff_id      String
+  staff_email   String
+  level         Int       @default(0)
+  on_duty       Boolean
+  alerted_at    DateTime  @default(now())
+  seen_at       DateTime?
+  outcome       String?
+  decided_at    DateTime?
+  reason_code   String?
+  reason_note   String?
+  reason_at     DateTime?
+  created_date  DateTime  @default(now())
+
+  @@unique([case_id, claim_round, staff_id])
+  @@index([staff_id, outcome])
+  @@index([case_id])
 }

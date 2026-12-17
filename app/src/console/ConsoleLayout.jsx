@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { getThemeMode, setThemeMode } from "@/lib/theme";
 import { useState } from "react";
 import { ent, isAdminRole, isSuperRole, roleLabel, OPEN } from "./lib";
+import MissedAlerts from "./MissedAlerts";
 
 // Sidebar groups. Items appear only for roles that may use them; the server enforces the same rules.
 const NAV = [
@@ -145,6 +146,7 @@ export default function ConsoleLayout() {
           <div className="ml-auto flex items-center gap-1"><DutySwitch user={user} /><ThemeMenu /></div>
         </header>
         <main className="mx-auto w-full max-w-7xl p-4 md:p-8"><Outlet /></main>
+        <MissedAlerts />
       </SidebarInset>
     </SidebarProvider>
   );
