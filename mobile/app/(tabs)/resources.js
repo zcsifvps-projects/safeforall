@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { View, Pressable, Linking, TextInput } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useRouter } from "expo-router";
 import { ShieldAlert, HeartHandshake, Home, MessageCircle, LifeBuoy, Baby, Scale, MapPin, Phone, Search, X, Clock, Globe, SlidersHorizontal, Check } from "lucide-react-native";
 import { entity } from "../../src/api";
 import { Screen, Text, Group, Row, Sheet, Btn, EmptyState } from "../../src/ui";
@@ -21,6 +22,7 @@ const numbers = (p) => String(p || "").split(/[,;/]|\bor\b/i).map((x) => x.trim(
 const tint = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
 
 export default function Resources() {
+  const router = useRouter();
   const [rows, setRows] = useState([]); const [loading, setLoading] = useState(true);
   const [active, setActive] = useState("all"); const [q, setQ] = useState(""); const [open, setOpen] = useState(null); const [filter, setFilter] = useState(false);
   const load = async () => {
@@ -39,6 +41,10 @@ export default function Resources() {
 
   return (
     <Screen title="Resources" subtitle="Free, trusted help across Zambia" onRefresh={load}>
+      <Group style={{ marginBottom: 14 }}>
+        <Row leading={<View style={{ padding: 9, borderRadius: 999, backgroundColor: tint("#3b82f6", 0.1) }}><ShieldAlert size={20} color="#3b82f6" /></View>}
+          title="Nearest police stations" sub="With the way there and how long it takes" onPress={() => router.push("/police")} />
+      </Group>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.card, borderRadius: 14, height: 50, paddingHorizontal: 14, marginBottom: 14 }}>
         <Search size={20} color={C.muted} />
         <TextInput value={q} onChangeText={setQ} placeholder="Search name or district" placeholderTextColor={C.muted} selectionColor={C.primary} style={{ flex: 1, color: C.text, fontSize: 17, height: 50 }} />

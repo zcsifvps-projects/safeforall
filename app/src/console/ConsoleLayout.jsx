@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Siren, FolderOpen, Users, Building2, ScrollText, LifeBuoy, ShieldCheck, LogOut, Sun, Moon, Monitor, ChevronsUpDown, Activity as ActivityIcon, BarChart3, Map as MapIcon } from "lucide-react";
+import { LayoutDashboard, Siren, FolderOpen, Users, Building2, ScrollText, LifeBuoy, ShieldCheck, LogOut, Sun, Moon, Monitor, ChevronsUpDown, Activity as ActivityIcon, BarChart3, Map as MapIcon, Landmark } from "lucide-react";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger } from "@/components/ui/sidebar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ const NAV = [
   { label: "Manage", show: isAdminRole, items: [
     { to: "/console/analytics", icon: BarChart3, text: "Analytics" },
     { to: "/console/people", icon: Users, text: "People" },
+    { to: "/console/stations", icon: Landmark, text: "Police stations" },
     { to: "/console/activity", icon: ActivityIcon, text: "Staff activity" },
     { to: "/console/resources", icon: LifeBuoy, text: "Resources" },
   ] },

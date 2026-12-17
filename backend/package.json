@@ -14,15 +14,17 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "db:seed": "node prisma/seed.js",
     "postinstall": "prisma generate",
-    "test": "node --test test/rbac.test.js test/case-photos.test.js test/sms.test.js test/analytics.test.js test/analytics-assistant.test.js",
+    "test": "node --test test/rbac.test.js test/case-photos.test.js test/sms.test.js test/analytics.test.js test/analytics-assistant.test.js test/stations.test.js",
     "db:seed:resources": "node prisma/seed-resources.js",
-    "test:security": "node --test test/security.test.js test/auth.test.js test/staff.test.js test/activity.test.js test/accountability.test.js test/analytics-api.test.js",
+    "test:security": "node --test test/security.test.js test/auth.test.js test/staff.test.js test/activity.test.js test/accountability.test.js test/analytics-api.test.js test/stations-api.test.js",
     "test:auth": "node --test test/auth.test.js",
     "test:staff": "node --test test/staff.test.js",
     "test:activity": "node --test test/activity.test.js",
     "test:accountability": "node --test test/accountability.test.js",
     "test:analytics": "node --test test/analytics.test.js test/analytics-assistant.test.js",
-    "test:analytics-api": "node --test test/analytics-api.test.js"
+    "test:analytics-api": "node --test test/analytics-api.test.js",
+    "test:stations": "node --test test/stations.test.js",
+    "test:stations-api": "node --test test/stations-api.test.js"
   },
   "dependencies": {
     "@prisma/client": "^6.1.0",
