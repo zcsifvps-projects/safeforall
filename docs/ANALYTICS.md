@@ -31,6 +31,31 @@ another department gets their own numbers.
 Days and weeks start at midnight Lusaka time. The longest period allowed is 366 days. A period
 with more than 50,000 cases is cut short, and the page says so.
 
+## Asking questions
+
+When the server has an AI key set (`GEMINI_API_KEY` or `GROQ_API_KEY`, the same keys the case-page
+helper uses), the page shows **Ask about these numbers**. An administrator can ask questions in
+their own words, for example "How many cases in Mtendere last month were never taken?" or "Compare
+this month with last month". Follow-up questions work too.
+
+The AI never makes up numbers. Each question is answered in two steps:
+
+1. **Plan:** the AI reads the question and chooses the period (up to two, for comparisons) and,
+   if relevant, an area or department. The server checks each choice. A department admin can't
+   pick another department, there are no future dates, and a period can be at most a year.
+   Anything not understood falls back to the last 30 days.
+2. **Answer:** the server builds the same report as this page, limited to what that person may
+   see, and the AI answers from it alone. It says which period it used and tells the person when
+   the report doesn't cover the question.
+
+The AI receives counts by department, area, incident type and day, plus officer names with their
+numbers (agreed December 2026). It never receives survivor names, contact details, case
+descriptions, case numbers or locations. Questions are recorded in the audit log
+(`ask_analytics`). Each person can ask up to 60 questions an hour. Answers are in English.
+
+Code: `backend/src/lib/analyticsAssistant.js` (plan checks, what is sent, prompts; unit-tested)
+and `askAnalytics` in `backend/src/routes/analytics.js`.
+
 ## Areas
 
 Console → **Areas** (super admin). An area is a compound or township, such as Mtendere or
@@ -56,8 +81,9 @@ numbers at the top of the menu. That copies them in the form the console expects
 ## For developers
 
 - `backend/src/lib/analytics.js`: `summarize()` turns records into the report. It is a plain
-  function with no database access, so it is unit-tested (`npm run test:analytics`) and can be
-  reused by the analytics assistant.
+  function with no database access, so it is unit-tested (`npm run test:analytics`).
+- `backend/src/lib/analyticsLoad.js`: reads what the caller may see. Both the page and the
+  assistant use it, so they always show the same numbers.
 - `backend/src/lib/areas.js`: area matching and input checks.
 - `backend/src/routes/analytics.js` provides `analyticsReport`, `listAreas`, `saveArea`,
   `setCaseArea` and `caseArea`.

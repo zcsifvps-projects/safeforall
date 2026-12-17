@@ -40,7 +40,7 @@ test("analytics and areas", { skip: !dbReady && "set TEST_DATABASE_URL to a thro
   const deptB = await prisma.department.create({ data: { code: `AB${tag}`, name: `Analytics B ${tag}`, handles: [] } });
   const madeIds = [];
   const person = async (name, data) => {
-    const u = await prisma.user.create({ data: { email: `${name}-${tag}@analytics.test`, email_verified: true, password_hash: await hashPassword(PASSWORD), created_by: "test", ...data } });
+    const u = await prisma.user.create({ data: { email: `${name}-${tag}@analytics.test`, full_name: `Test ${name} ${tag}`, email_verified: true, password_hash: await hashPassword(PASSWORD), created_by: "test", ...data } });
     madeIds.push(u.id);
     return u;
   };
@@ -157,6 +157,82 @@ test("analytics and areas", { skip: !dbReady && "set TEST_DATABASE_URL to a thro
   await t.test("a survivor can't set the area of their own case", async () => {
     await http("PUT", `/entities/Case/${inA1.id}`, { body: { area_id: mtendere.id }, headers: { authorization: `Bearer ${tok.survivor}` } });
     assert.equal((await prisma.case.findUnique({ where: { id: inA1.id } })).area_id, null);
+  });
+
+  // The assistant. Gemini is stood in for by catching its requests, so the test can see exactly
+  // what would be sent to it and decide what it answers.
+  const ai = { plan: null, planFails: false, answerFails: false, sent: [] };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).includes("generativelanguage.googleapis.com")) return realFetch(url, init);
+    const body = JSON.parse(init.body);
+    const isPlan = !!body.generationConfig?.responseMimeType;
+    ai.sent.push({ isPlan, text: JSON.stringify(body) });
+    if ((isPlan && ai.planFails) || (!isPlan && ai.answerFails)) return new Response(JSON.stringify({ error: { message: "down" } }), { status: 500 });
+    const text = isPlan ? JSON.stringify(ai.plan || {}) : "Mtendere received 2 cases in the last 30 days; 1 was taken.";
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const ask = (token, question, extra = {}) => fn("askAnalytics", token, { question, ...extra });
+
+  await t.test("assistant: says so when it isn't switched on", async () => {
+    delete process.env.GEMINI_API_KEY; delete process.env.GROQ_API_KEY;
+    const r = await ask(tok.adminA, "How many cases this week?");
+    assert.equal(r.status, 503);
+    process.env.GEMINI_API_KEY = "test-key";
+  });
+
+  await t.test("assistant: administrators only, with a sensible question", async () => {
+    assert.equal((await ask(tok.officerA, "How many cases?")).status, 403);
+    assert.equal((await ask(tok.survivor, "How many cases?")).status, 403);
+    assert.equal((await ask(tok.adminA, "?")).status, 400);
+    assert.equal((await ask(tok.adminA, "x".repeat(501))).status, 400);
+  });
+
+  await t.test("assistant: a department admin can't be steered into another department", async () => {
+    ai.sent = []; ai.plan = { periods: [], department_id: deptB.id, area_id: null };
+    const r = await ask(tok.adminA, "How is the other department doing?");
+    assert.equal(r.status, 200);
+    assert.ok(r.json.answer.includes("Mtendere"));
+    assert.equal(r.json.based_on[0].label, "Last 30 days");
+    assert.equal(r.json.department, null);
+    const answerCall = ai.sent.find((x) => !x.isPlan).text;
+    assert.ok(answerCall.includes(deptA.name), "their own department's numbers");
+    assert.ok(!answerCall.includes(deptB.name), "nothing about the other department");
+    assert.ok(!answerCall.includes(officerB.full_name), "or its officers");
+    assert.ok(answerCall.includes(officerA.full_name), "their own officers are named (agreed)");
+    const planCall = ai.sent.find((x) => x.isPlan).text;
+    assert.ok(!planCall.includes(deptB.id), "the department list isn't offered to a department admin");
+  });
+
+  await t.test("assistant: nothing about survivors or contact details goes to the AI", async () => {
+    const all = ai.sent.map((x) => x.text).join("\n");
+    for (const secret of [survivor.email, "analytics test", inA1.id, inA2.id, officerA.email, "-15.401"]) {
+      assert.ok(!all.includes(secret), `${secret} must not be sent`);
+    }
+  });
+
+  await t.test("assistant: the super admin can narrow to an area, and the question is recorded", async () => {
+    ai.sent = []; ai.plan = { periods: [{ from: "2026-01-01", to: "2026-12-31", label: "This year" }], department_id: null, area_id: mtendere.id };
+    const r = await ask(tok.super, "How many cases in Mtendere this year?");
+    assert.equal(r.status, 200);
+    assert.equal(r.json.area, mtendere.name);
+    assert.equal(r.json.based_on[0].label, "This year");
+    const logged = await prisma.auditLog.findFirst({ where: { action_type: "ask_analytics", actor_id: superAdmin.id } });
+    assert.ok(JSON.stringify(logged.new_value).includes("Mtendere this year"));
+  });
+
+  await t.test("assistant: if planning fails it still answers about the last 30 days; if answering fails it says so", async () => {
+    ai.planFails = true;
+    const r = await ask(tok.adminA, "How many cases?");
+    assert.equal(r.status, 200);
+    assert.equal(r.json.based_on[0].label, "Last 30 days");
+    ai.planFails = false; ai.answerFails = true;
+    const down = await ask(tok.adminA, "How many cases?");
+    assert.equal(down.status, 503);
+    assert.ok(down.json.error.includes("couldn't answer"));
+    ai.answerFails = false;
+    globalThis.fetch = realFetch;
+    delete process.env.GEMINI_API_KEY;
   });
 
   await t.test("switching an area off stops new matches, and it can't be chosen", async () => {
