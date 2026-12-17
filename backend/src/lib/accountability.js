@@ -21,14 +21,7 @@ const MINUTE = 60 * 1000;
 // The escalation check runs once a minute; allow for that when deciding whose deadline passed.
 const SLACK = 45 * 1000;
 
-export const REASONS = {
-  busy_other_case: "I was attending another case",
-  did_not_see: "I didn't see the alert",
-  no_transport: "No transport, or I couldn't get there",
-  outside_area: "It was outside my area",
-  technical_problem: "Phone, network or app problem",
-  other: "Other",
-};
+export { REASONS } from "./reasons.js";
 
 export const isEmergency = (c) => c?.report_source === "panic_alert";
 const onDuty = (u) => u.is_available !== false && !u.suspended;

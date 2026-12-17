@@ -47,6 +47,34 @@ function WhoWasAlerted({ caseId }) {
   );
 }
 
+// Which area the case happened in: set by staff, or worked out from its location. Staff can change
+// it; "Use the location" goes back to working it out. Analytics count cases by area.
+function CaseArea({ caseId }) {
+  const qc = useQueryClient(); const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const { data } = useQuery({ queryKey: ["case-area", caseId], queryFn: () => fn("caseArea", { case_id: caseId }) });
+  if (!data) return <span className="text-muted-foreground">…</span>;
+  const set = async (v) => {
+    setBusy(true);
+    try { await fn("setCaseArea", { case_id: caseId, area_id: v === "__location__" ? null : v }); qc.invalidateQueries({ queryKey: ["case-area", caseId] }); qc.invalidateQueries({ queryKey: ["case-updates", caseId] }); toast({ title: "Area saved" }); }
+    catch (e) { toast({ title: "Couldn't save the area", description: errText(e), variant: "destructive" }); }
+    finally { setBusy(false); }
+  };
+  if (!data.choices.length && !data.area) return <span className="text-muted-foreground">No areas have been added yet</span>;
+  const label = (a) => (a.district ? `${a.name}, ${a.district}` : a.name);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Select value={data.source === "set" ? data.area.id : "__location__"} onValueChange={set} disabled={busy}>
+        <SelectTrigger className="h-8 w-72 max-w-full" aria-label="Area"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__location__">{data.source === "location" ? `${label(data.area)} (from location)` : "Not known (from location)"}</SelectItem>
+          {data.choices.map((a) => <SelectItem key={a.id} value={a.id}>{label(a)}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 const Field = ({ label, children }) => (<div><dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt><dd className="mt-0.5 text-sm">{children || "—"}</dd></div>);
 
 export default function CaseView() {
@@ -94,6 +122,7 @@ export default function CaseView() {
               <Field label="Assigned to">{c.assigned_responder_name}</Field>
               <Field label="Reported">{when(c.created_date)}</Field>
               <Field label="Reporter">{c.is_anonymous ? "Anonymous" : c.reporter_name || c.reporter_email}</Field>
+              <Field label="Area"><CaseArea caseId={c.id} /></Field>
               <Field label="Location">{mapsLink(c) ? <a className="inline-flex items-center gap-1 text-primary hover:underline" href={mapsLink(c)} target="_blank" rel="noreferrer"><MapPin className="h-3.5 w-3.5" />Open map</a> : c.location_description}</Field>
             </dl>
             {c.ai_summary ? <p className="mt-5 text-sm rounded-lg bg-muted p-3"><span className="font-medium">Summary: </span>{c.ai_summary}</p> : null}
