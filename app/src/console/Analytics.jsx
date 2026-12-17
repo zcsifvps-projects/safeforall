@@ -190,26 +190,6 @@ export default function Analytics() {
         )}
       </Panel>
 
-      <div className="grid gap-6 lg:grid-cols-2 mb-6">
-        <Panel title="Why alerts were missed">
-          {m.total === 0 ? <Empty title="No missed alerts" hint="Every emergency in this period was taken within 5 minutes." /> : (
-            <ul className="space-y-2 text-sm">
-              {m.reasons.filter((r) => r.count).map((r) => <li key={r.code} className="flex justify-between gap-4"><span>{r.label}</span><span className="tabular-nums">{r.count}</span></li>)}
-              {m.reasons_waiting ? <li className="flex justify-between gap-4 text-muted-foreground"><span>No reason given yet</span><span className="tabular-nums">{m.reasons_waiting}</span></li> : null}
-            </ul>
-          )}
-        </Panel>
-        <Panel title="Emergency escalations">
-          {data.escalations.emergencies === 0 ? <Empty title="No emergency alerts" /> : (
-            <ul className="space-y-2 text-sm">
-              <li className="flex justify-between"><span>Emergency alerts</span><span className="tabular-nums">{data.escalations.emergencies}</span></li>
-              <li className="flex justify-between"><span>Department alerted again</span><span className="tabular-nums">{data.escalations.reached_level_1}</span></li>
-              <li className="flex justify-between"><span>Administrators alerted by SMS</span><span className="tabular-nums">{data.escalations.reached_level_2}</span></li>
-              <li className="flex justify-between"><span>Super admins alerted by SMS</span><span className="tabular-nums">{data.escalations.reached_level_3}</span></li>
-            </ul>
-          )}
-        </Panel>
-      </div>
       <Panel title="By incident type" flush>
         <GroupTable rows={data.by_incident_type} nameHead="Type" nameOf={(r) => TYPE_LABEL[r.id] || r.id} />
       </Panel>
