@@ -25,7 +25,7 @@ another department gets their own numbers.
 | Waiting | Still open, and nobody has it |
 | Time to take | Median minutes from the case arriving to someone first taking it |
 | Time to resolve | Median hours from the case arriving to it being resolved |
-| Missed alerts | An on-duty officer was alerted about an emergency, and the 5-minute deadline passed with nobody taking it (see ACCOUNTABILITY.md) |
+| Missed alerts | An on-duty officer was alerted about an emergency, and the claim deadline (10 minutes) passed with nobody taking it (see ACCOUNTABILITY.md) |
 | Off-duty backup | Alerts an officer received while off duty. These are never counted against them |
 
 Days and weeks start at midnight Lusaka time. The longest period allowed is 366 days. A period

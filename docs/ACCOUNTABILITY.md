@@ -4,15 +4,15 @@ When a survivor presses HELP, BEKA records who was alerted, who opened the alert
 
 ## The claim deadline and escalation
 
-An emergency is unclaimed while nobody is assigned to it. Every 5 minutes (`ESCALATION_MINUTES`) it stays unclaimed, it escalates one level, up to 3:
+An emergency is unclaimed while nobody is assigned to it. Every 10 minutes (`ESCALATION_MINUTES`, 10 unless set) it stays unclaimed, it escalates one level, up to 3:
 
 | After | Who is alerted again | How |
 |---|---|---|
-| 5 min | The department | in the app and by push |
-| 10 min | The department's administrators and the super admins | also by SMS |
-| 15 min | The super admins | also by SMS |
+| 10 min | The department | in the app and by push |
+| 20 min | The department's administrators and the super admins | also by SMS |
+| 30 min | The super admins | also by SMS |
 
-Each step is written on the case timeline. Ordinary reports (not emergencies) keep the single escalation after 5 minutes.
+Each step is written on the case timeline. Ordinary reports (not emergencies) keep the single escalation after the same 10 minutes.
 
 ## Who is held responsible
 
@@ -20,7 +20,7 @@ Every staff member alerted about an emergency gets a record (`AlertRecipient`): 
 
 - **claimed**: they took it (or an administrator assigned it to them)
 - **taken_by_other**: someone else took it before their deadline passed
-- **missed**: they were on duty, alerted at least 5 minutes earlier, and nobody had taken it when the deadline passed
+- **missed**: they were on duty, alerted at least 10 minutes earlier, and nobody had taken it when the deadline passed
 
 Off-duty staff are alerted as backup but are never marked missed. Staff switch duty on and off with the On duty switch in the console header.
 
@@ -30,7 +30,7 @@ The next time someone who missed an alert opens the console, they are asked why:
 
 ## Giving a case back
 
-Whoever has an emergency (or an administrator) can give it back with a reason of at least 10 characters. It goes straight back to the department as a live alert, a new claiming round starts with a fresh 5-minute clock, and the reason is kept on the case timeline. Transferring a case to another department, or suspending the person who had it, also starts a new round.
+Whoever has an emergency (or an administrator) can give it back with a reason of at least 10 characters. It goes straight back to the department as a live alert, a new claiming round starts with a fresh 10-minute clock, and the reason is kept on the case timeline. Transferring a case to another department, or suspending the person who had it, also starts a new round.
 
 ## Who sees what
 

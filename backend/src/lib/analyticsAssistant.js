@@ -11,6 +11,8 @@
 // What goes to the AI provider: counts by department, area, incident type and day, and officer
 // names with their numbers. Never survivor names, contact details, case descriptions or locations.
 // Everything here is plain functions, so it is unit-tested without the AI or a database.
+import { CLAIM_MINUTES } from "./reasons.js";
+
 const DAY = 24 * 60 * 60 * 1000;
 const LUSAKA = 2 * 60 * 60 * 1000;
 export const MAX_PERIODS = 2;
@@ -108,7 +110,7 @@ export function answerPrompt({ now, scope }) {
     "- Never guess, estimate or invent a number, name or reason. If the report doesn't contain what was asked, say plainly what it doesn't cover and what it can tell them instead.",
     "- Say which period (and department or area, if narrowed) your answer is about.",
     "- Percentages and differences you work out must come from the report's numbers; show the numbers you used.",
-    "- Words: received = cases created; taken = someone acknowledged, was assigned or claimed it; resolved = resolved or closed; waiting = open with nobody on it; missed = an on-duty officer let the 5-minute emergency deadline pass. Off-duty alerts are backup and never count against an officer.",
+    `- Words: received = cases created; taken = someone acknowledged, was assigned or claimed it; resolved = resolved or closed; waiting = open with nobody on it; missed = an on-duty officer let the ${CLAIM_MINUTES}-minute emergency deadline pass. Off-duty alerts are backup and never count against an officer.`,
     "- \"Area not known\" means cases with no location, or a location outside every registered area.",
     "- Be fair to officers: a missed alert with a reason given is not the same as one without, and low numbers in a short period mean little.",
     "- Answer in English, in a few short sentences or a short list starting lines with \"- \". No tables, no headings, no bold.",

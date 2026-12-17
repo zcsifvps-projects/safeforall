@@ -12,10 +12,10 @@
 //   waiting    still open and nobody has it
 //   time to take     minutes from the case arriving to someone first taking it (median)
 //   time to resolve  hours from the case arriving to it being resolved (median)
-//   missed     an on-duty officer was alerted about an emergency and the 5-minute deadline
+//   missed     an on-duty officer was alerted about an emergency and the claim deadline
 //              passed without anyone taking it (lib/accountability.js)
 import { areaOfCase } from "./areas.js";
-import { REASONS } from "./reasons.js";
+import { REASONS, CLAIM_MINUTES } from "./reasons.js";
 import { isPlaceholderEmail } from "./email.js";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -31,7 +31,7 @@ export const DEFINITIONS = {
   waiting: "Still open and nobody has them",
   median_minutes_to_take: "Median minutes from a case arriving to someone first taking it",
   median_hours_to_resolve: "Median hours from a case arriving to it being resolved",
-  missed: "Emergency alerts an on-duty officer received where the 5-minute deadline passed with nobody taking it",
+  missed: `Emergency alerts an on-duty officer received where the ${CLAIM_MINUTES}-minute deadline passed with nobody taking it`,
 };
 
 const time = (v) => { if (!v) return null; const d = v instanceof Date ? v : new Date(v); return Number.isNaN(d.getTime()) ? null : d; };
@@ -197,6 +197,7 @@ export function summarize({ from, to, cases = [], updates = [], recipients = [],
     },
     by_department, by_area, by_officer, by_incident_type, trend,
     areas_known: areas.filter((a) => a.is_active !== false).length,
+    claim_minutes: CLAIM_MINUTES,
     definitions: DEFINITIONS,
   };
 }

@@ -29,6 +29,7 @@ if (dbReady) { try { await prisma.$queryRaw`SELECT 1`; } catch { dbReady = false
 const { buildApp } = await import("../src/app.js");
 const { hashPassword } = await import("../src/lib/passwords.js");
 const { runEscalationOnce } = await import("../src/lib/escalation.js");
+const { CLAIM_MINUTES: D } = await import("../src/lib/accountability.js"); // the claim deadline in minutes (10 unless set)
 
 const tag = crypto.randomBytes(4).toString("hex");
 const PASSWORD = "Accountability-test-pass-5";
@@ -105,13 +106,13 @@ test("emergency alert accountability", { skip: !dbReady && "set TEST_DATABASE_UR
   });
 
   await t.test("nothing escalates before the deadline", async () => {
-    await age(caseId, 3);
+    await age(caseId, D - 2);
     await runEscalationOnce();
     assert.equal((await prisma.case.findUnique({ where: { id: caseId } })).escalation_level, 0);
   });
 
-  await t.test("after 5 minutes unclaimed: escalated once, on-duty staff missed it, off-duty staff did not", async () => {
-    await age(caseId, 6);
+  await t.test("after the deadline unclaimed: escalated once, on-duty staff missed it, off-duty staff did not", async () => {
+    await age(caseId, D + 1);
     await runEscalationOnce();
     const c = await prisma.case.findUnique({ where: { id: caseId } });
     assert.equal(c.escalation_level, 1);
@@ -125,8 +126,8 @@ test("emergency alert accountability", { skip: !dbReady && "set TEST_DATABASE_UR
     assert.match(note.note, /level 1 of 3/);
   });
 
-  await t.test("after 10 minutes it goes to the administrators", async () => {
-    await age(caseId, 11);
+  await t.test("after two deadlines it goes to the administrators", async () => {
+    await age(caseId, 2 * D + 1);
     await runEscalationOnce();
     assert.equal((await prisma.case.findUnique({ where: { id: caseId } })).escalation_level, 2);
   });
@@ -153,7 +154,7 @@ test("emergency alert accountability", { skip: !dbReady && "set TEST_DATABASE_UR
     assert.equal(r.status, 200);
     assert.equal((await rowOf(caseId, offDuty)).outcome, "claimed");
     assert.equal((await rowOf(caseId, onDuty)).outcome, "missed", "a miss stays a miss");
-    await age(caseId, 30);
+    await age(caseId, 6 * D);
     await runEscalationOnce();
     assert.equal((await prisma.case.findUnique({ where: { id: caseId } })).escalation_level, 2, "no escalation once someone has it");
   });

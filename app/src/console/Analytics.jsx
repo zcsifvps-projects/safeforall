@@ -126,7 +126,7 @@ function Ask() {
         </ol>
       )}
       <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <Textarea ref={box} value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={500} rows={1} placeholder="For example: how many emergencies were not taken within 5 minutes this week?"
+        <Textarea ref={box} value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={500} rows={1} placeholder="For example: how many emergencies were not taken in time this week?"
           className="min-h-10 resize-none" aria-label="Your question"
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
         <Button type="submit" disabled={busy || question.trim().length < 3}>{busy ? "Asking…" : "Ask"}</Button>
@@ -207,7 +207,7 @@ export default function Analytics() {
         <Stat label="Resolved" value={num(t.resolved)} hint={t.received ? `${t.resolved_pct}% of cases received` : "Resolved or closed"} />
         <Stat label="Waiting" value={t.waiting} tone="alert" hint="Open, and nobody has them" />
         <Stat label="Time to take" value={minutes(t.median_minutes_to_take)} hint={`Median. Resolving takes ${hours(t.median_hours_to_resolve)}`} />
-        <Stat label="Missed alerts" value={m.total} tone="alert" hint={m.reasons_waiting ? `${m.reasons_waiting} still need a reason` : "On-duty officers, 5-minute deadline"} />
+        <Stat label="Missed alerts" value={m.total} tone="alert" hint={m.reasons_waiting ? `${m.reasons_waiting} still need a reason` : `On-duty officers, ${data.claim_minutes || 10}-minute deadline`} />
       </div>
 
       {data.assistant_available ? <Ask /> : null}
