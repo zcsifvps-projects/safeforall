@@ -6,9 +6,10 @@ When a survivor presses HELP, BEKA records who was alerted, who opened the alert
 
 An emergency is unclaimed while nobody is assigned to it. Every 10 minutes (`ESCALATION_MINUTES`, 10 unless set) it stays unclaimed, it escalates one level, up to 3:
 
-| After | Who is alerted again | How |
+| After | Who is alerted | How |
 |---|---|---|
-| 10 min | The department | in the app and by push |
+| at once | The nearest police station with an officer on duty, or the department if there isn't one (see ROUTING.md) | in the app and by push |
+| 10 min | The whole department | in the app and by push |
 | 20 min | The department's administrators and the super admins | also by SMS |
 | 30 min | The super admins | also by SMS |
 

@@ -2,7 +2,8 @@ import { SecureImg } from "@/lib/file-url";
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, MapPin, Sparkles } from "lucide-react";
+import { ArrowLeft, MapPin, Sparkles, Navigation, LocateFixed } from "lucide-react";
+import GoogleRouteMap from "@/components/GoogleRouteMap";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -75,6 +76,55 @@ function CaseArea({ caseId }) {
   );
 }
 
+// The way to the survivor: from the officer's own position if they share it, otherwise from their
+// station. Driving distance and time come from Google when the server has a key; the map is a
+// Google map; "Open in Google Maps" starts turn-by-turn navigation.
+function RouteToSurvivor({ caseId }) {
+  const [here, setHere] = useState(null);
+  const [locating, setLocating] = useState(false);
+  const [problem, setProblem] = useState("");
+  const { data, isLoading } = useQuery({
+    queryKey: ["case-route", caseId, here?.lat, here?.lng],
+    queryFn: () => fn("caseRoute", { case_id: caseId, from_lat: here?.lat, from_lng: here?.lng }),
+    refetchInterval: 60000,
+  });
+  const locate = () => {
+    if (!navigator.geolocation) { setProblem("This browser can't share your location."); return; }
+    setLocating(true); setProblem("");
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setHere({ lat: p.coords.latitude, lng: p.coords.longitude }); setLocating(false); },
+      () => { setProblem("Your location wasn't shared, so the route starts at your station."); setLocating(false); },
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  };
+  if (isLoading || !data) return null;
+  if (!data.destination) return (
+    <Panel title="Route">
+      <p className="text-sm text-muted-foreground">{data.reason}</p>
+      {data.sent_to ? <p className="text-sm mt-2">Sent first to <span className="font-medium">{data.sent_to.name}</span>.</p> : null}
+    </Panel>
+  );
+  const summary = data.driving_minutes != null
+    ? `${data.driving_minutes} min drive · ${data.driving_km} km`
+    : data.straight_km != null ? `${data.straight_km} km in a straight line` : null;
+  return (
+    <Panel title="Route to the survivor" action={<Button size="sm" asChild><a href={data.navigate_url} target="_blank" rel="noreferrer"><Navigation className="h-3.5 w-3.5 mr-1.5" />Open in Google Maps</a></Button>}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 mb-3">
+        <div>
+          {summary ? <p className="text-lg font-semibold tabular-nums">{summary}</p> : <p className="text-sm text-muted-foreground">Set your station (People page) or share your location to see how far it is.</p>}
+          {data.origin ? <p className="text-sm text-muted-foreground">From {data.origin.label}</p> : null}
+        </div>
+        <button type="button" onClick={locate} disabled={locating} className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline disabled:opacity-50">
+          <LocateFixed className="h-3.5 w-3.5" />{locating ? "Finding you…" : here ? "Update from where I am" : "Start from where I am"}
+        </button>
+      </div>
+      {problem ? <p className="text-sm text-amber-700 dark:text-amber-400 mb-3">{problem}</p> : null}
+      <GoogleRouteMap embedKey={data.embed_key} to={data.destination} from={data.origin} />
+      {data.sent_to ? <p className="text-xs text-muted-foreground mt-3">This emergency was sent first to {data.sent_to.name} ({data.sent_to.distance_km} km away).</p> : null}
+    </Panel>
+  );
+}
+
 const Field = ({ label, children }) => (<div><dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt><dd className="mt-0.5 text-sm">{children || "—"}</dd></div>);
 
 export default function CaseView() {
@@ -133,6 +183,8 @@ export default function CaseView() {
             </div>
             {ai ? <pre className="mt-3 text-xs whitespace-pre-wrap rounded-lg bg-muted p-3">{JSON.stringify(ai, null, 2)}</pre> : null}
           </Panel>
+
+          <RouteToSurvivor caseId={c.id} />
 
           <Panel title="Conversation">
             <ul className="space-y-3 mb-4">

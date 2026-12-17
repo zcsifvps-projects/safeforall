@@ -1,4 +1,6 @@
 import CasePhoto from "../../src/CasePhoto";
+import RouteMap from "../../src/RouteMap";
+import { currentPosition } from "../../src/location";
 import React, { useCallback, useEffect, useState } from "react";
 import { View, Linking, Alert } from "react-native";
 import { useLocalSearchParams } from "expo-router";
@@ -6,6 +8,35 @@ import { api, entity } from "../../src/api";
 import { useAuth } from "../../src/auth";
 import { Screen, Text, H1, P, Card, Input, Btn, Err, StatusBadge, RiskBadge } from "../../src/ui";
 import { C } from "../../src/theme";
+
+// The way to the survivor: from where the officer is now (if location is allowed), otherwise
+// from their station. "Navigate" opens Google Maps with turn-by-turn directions.
+function RouteCard({ caseId }) {
+  const [r, setR] = useState(null);
+  useEffect(() => {
+    let live = true;
+    const load = async () => {
+      const pos = await currentPosition(6000);
+      try {
+        const data = await api("POST", "/functions/caseRoute", { case_id: caseId, from_lat: pos?.latitude, from_lng: pos?.longitude });
+        if (live) setR(data);
+      } catch { /* the rest of the case still works */ }
+    };
+    load(); const t = setInterval(load, 60000);
+    return () => { live = false; clearInterval(t); };
+  }, [caseId]);
+  if (!r?.destination) return r?.sent_to ? <Card><Text style={{ color: C.muted }}>Sent first to {r.sent_to.name}.</Text></Card> : null;
+  const summary = r.driving_minutes != null ? `${r.driving_minutes} min drive · ${r.driving_km} km` : r.straight_km != null ? `${r.straight_km} km in a straight line` : "Route to the survivor";
+  return (
+    <Card>
+      <Text style={{ fontSize: 18, fontWeight: "700" }}>{summary}</Text>
+      {r.origin ? <Text style={{ color: C.muted, marginBottom: 10 }}>From {r.origin.label}</Text> : <View style={{ height: 10 }} />}
+      <RouteMap embedKey={r.embed_key} to={r.destination} from={r.origin} />
+      <Btn title="Navigate in Google Maps" onPress={() => Linking.openURL(r.navigate_url)} />
+      {r.sent_to ? <Text style={{ color: C.muted, fontSize: 12 }}>Sent first to {r.sent_to.name} ({r.sent_to.distance_km} km away).</Text> : null}
+    </Card>
+  );
+}
 
 const NEXT = { received: ["acknowledged"], dispatched: ["acknowledged"], escalated: ["acknowledged"], assigned: ["in_progress"], acknowledged: ["in_progress"], in_progress: ["resolved"] };
 
@@ -41,9 +72,9 @@ export default function StaffCase() {
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}><StatusBadge status={c.status} />{c.risk_level ? <RiskBadge level={c.risk_level} /> : null}</View>
           <Text style={{ color: C.muted, marginTop: 4 }}>{c.incident_type?.replace(/_/g, " ")}{c.is_anonymous ? " · anonymous" : ""}</Text>
           <P style={{ marginTop: 8 }}>{c.description}</P>
-          {c.location_lat != null ? <Btn title="Open location in Maps" kind="ghost" onPress={() => Linking.openURL(`https://maps.google.com/?q=${c.location_lat},${c.location_lng}`)} /> : null}
           {c.survivor_contact ? <Btn title={`Call ${c.survivor_contact}`} kind="ghost" onPress={() => Linking.openURL(`tel:${c.survivor_contact}`)} /> : null}
         </Card>
+        <RouteCard caseId={id} />
         {!c.assigned_responder ? <Btn title="Take this case" onPress={takeIt} /> : <P>Assigned to {mine ? "you" : c.assigned_responder_name || c.assigned_responder}.</P>}
         {(NEXT[c.status] || []).map((s) => <Btn key={s} title={`Mark ${s.replace(/_/g, " ")}`} onPress={() => setStatus(s)} disabled={!mine && user?.role !== "admin"} />)}
         <Card>
