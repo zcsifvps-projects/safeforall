@@ -9,6 +9,8 @@
 //   POST /functions/setCaseArea      { case_id, area_id | null }  staff: say which area a case
 //                                    happened in (null goes back to working it out from location)
 //   POST /functions/caseArea         { case_id }  staff: a case's area and the areas to choose from
+//   POST /functions/askAnalytics     { question, history }  administrators: a question about these
+//                                    numbers, answered by the AI from the report (lib/analyticsAssistant.js)
 //
 // A super admin sees everything. A department admin sees their department's cases and cases not
 // routed yet, the same as their case list, and only their own staff by name. Areas and alert
@@ -16,74 +18,19 @@
 import express from "express";
 import { prisma, asSystem } from "../db.js";
 import { requireAuth, requireRole } from "../auth.js";
-import { caseInScope, caseDeptWhere, isSuper } from "../lib/rbac.js";
+import { caseInScope, isSuper } from "../lib/rbac.js";
 import { audit } from "../lib/audit.js";
-import { summarize, periodFrom, MAX_CASES } from "../lib/analytics.js";
+import { periodFrom } from "../lib/analytics.js";
+import { loadReport } from "../lib/analyticsLoad.js";
+import { aiConfigured, generate, generateJson } from "../lib/ai.js";
+import { rateLimit } from "../lib/security.js";
+import { planPrompt, cleanPlan, compactReport, answerPrompt, reportMessage, cleanHistory, MAX_QUESTION } from "../lib/analyticsAssistant.js";
 import { cleanArea, areaOfCase } from "../lib/areas.js";
 
 const router = express.Router();
 const STAFF = ["super_admin", "admin", "responder"];
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const send = (res, next, e) => (e?.status ? res.status(e.status).json({ error: e.message }) : next(e));
-// Reads what the caller may see and summarises it. A super admin sees every case and may narrow
-// to one department ("none" for cases not routed yet). Anyone else sees what they see in the case
-// list: their department's cases and cases not routed yet.
-async function loadReport(actor, { from, to, department_id, area_id } = {}) {
-  const scope = isSuper(actor)
-    ? (department_id === "none" ? { department_id: null } : department_id ? { department_id: String(department_id) } : {})
-    : caseDeptWhere(actor);
-  return asSystem(async () => {
-    const [areas, departments] = await Promise.all([
-      prisma.area.findMany({ orderBy: { name: "asc" } }),
-      prisma.department.findMany({ select: { id: true, name: true } }),
-    ]);
-    let cases = await prisma.case.findMany({
-      where: { AND: [scope, { created_date: { gte: from, lt: to } }] },
-      select: {
-        id: true, case_id: true, created_date: true, status: true, report_source: true, incident_type: true, risk_level: true,
-        department_id: true, area_id: true, location_lat: true, location_lng: true, assigned_responder: true,
-        acknowledged_at: true, resolved_at: true, escalation_level: true,
-      },
-      orderBy: { created_date: "asc" },
-      take: MAX_CASES + 1,
-    });
-    const truncated = cases.length > MAX_CASES;
-    if (truncated) cases = cases.slice(0, MAX_CASES);
-    if (area_id) {
-      cases = cases.filter((c) => {
-        const a = areaOfCase(c, areas).area;
-        return area_id === "none" ? !a : a?.id === area_id;
-      });
-    }
-    const ids = cases.map((c) => c.id);
-    const [updates, recipients, staff] = await Promise.all([
-      ids.length ? prisma.caseUpdate.findMany({ where: { case_id: { in: ids }, update_type: "assignment" }, select: { case_id: true, new_value: true, created_date: true } }) : [],
-      ids.length ? prisma.alertRecipient.findMany({ where: { case_id: { in: ids } }, select: { case_id: true, staff_email: true, on_duty: true, alerted_at: true, seen_at: true, outcome: true, decided_at: true, reason_code: true, reason_at: true } }) : [],
-      prisma.user.findMany({
-        where: isSuper(actor)
-          ? { role: { in: ["super_admin", "admin", "responder"] }, deleted_at: null }
-          : { role: { in: ["admin", "responder"] }, department_id: actor.department_id ?? "__none__", deleted_at: null },
-        select: { id: true, email: true, login_phone: true, full_name: true, role: true, department_id: true },
-        take: 2000,
-      }),
-    ]);
-    // Alerts for these cases may have reached people the caller can't see (another department's
-    // staff, or super admins). Count them only for people the caller may see.
-    const visible = new Set(staff.map((s) => s.email));
-    const roster = isSuper(actor) && department_id
-      ? staff.filter((s) => (department_id === "none" ? !s.department_id : s.department_id === department_id))
-      : staff;
-    const report = summarize({ from, to, cases, updates, recipients: recipients.filter((r) => visible.has(r.staff_email)), areas, departments, staff, roster });
-    return {
-      ...report, truncated,
-      scope: isSuper(actor) ? (department_id ? "department" : "all") : "department",
-      filters: { department_id: department_id || null, area_id: area_id || null },
-      areas: areas.map((a) => ({ id: a.id, name: a.name, district: a.district, is_active: a.is_active })),
-      departments: isSuper(actor) ? departments : departments.filter((d) => d.id === actor.department_id),
-    };
-  });
-}
-
 const idOf = (v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 64) : null);
 
 router.post("/analyticsReport", requireAuth, requireRole("super_admin", "admin"), async (req, res, next) => {
@@ -91,7 +38,8 @@ router.post("/analyticsReport", requireAuth, requireRole("super_admin", "admin")
     const period = periodFrom(req.body || {});
     if (period.error) throw fail(400, period.error);
     const department_id = isSuper(req.user) ? idOf(req.body?.department_id) : null; // others are held to their own
-    res.json(await loadReport(req.user, { ...period, department_id, area_id: idOf(req.body?.area_id) }));
+    const report = await loadReport(req.user, { ...period, department_id, area_id: idOf(req.body?.area_id) });
+    res.json({ ...report, assistant_available: aiConfigured() });
   } catch (e) { send(res, next, e); }
 });
 
@@ -170,6 +118,57 @@ router.post("/caseArea", requireAuth, requireRole(...STAFF), async (req, res, ne
       };
     });
     res.json(out);
+  } catch (e) { send(res, next, e); }
+});
+
+router.post("/askAnalytics", requireAuth, requireRole("super_admin", "admin"), async (req, res, next) => {
+  try {
+    const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
+    if (question.length < 3) throw fail(400, "Type a question");
+    if (question.length > MAX_QUESTION) throw fail(400, `Keep the question under ${MAX_QUESTION} characters`);
+    if (!aiConfigured()) throw fail(503, "The assistant isn't switched on for this server yet.");
+    if (!rateLimit(`askanalytics:${req.user.id}`, 60, 60 * 60 * 1000).ok) throw fail(429, "You've asked a lot of questions this hour. Please try again a little later.");
+
+    const superAdmin = isSuper(req.user);
+    const now = new Date();
+    // What the caller may narrow to: every department for a super admin, otherwise none.
+    const { departments, areas } = await asSystem(async () => ({
+      departments: superAdmin ? await prisma.department.findMany({ select: { id: true, name: true } }) : [],
+      areas: await prisma.area.findMany({ select: { id: true, name: true, district: true, is_active: true } }),
+    }));
+    const history = cleanHistory(req.body?.history);
+
+    let raw = null;
+    try {
+      raw = (await generateJson(planPrompt({ now, departments, areas, superAdmin }), [...history.filter((m) => m.role === "user"), { role: "user", content: question }], { maxTokens: 300, temperature: 0 })).data;
+    } catch (e) {
+      console.error(`[askAnalytics] plan failed: ${e.message}`); // fall back to the last 30 days, everything the caller may see
+    }
+    const plan = cleanPlan(raw, { now, departments, areas, superAdmin });
+
+    const blocks = [];
+    for (const p of plan.periods) {
+      const report = await loadReport(req.user, { from: p.from, to: p.to, department_id: plan.department_id, area_id: plan.area_id });
+      blocks.push({ label: p.label, report: compactReport(report) });
+    }
+    const department = plan.department_id === "none" ? "Not routed to a department" : departments.find((d) => d.id === plan.department_id)?.name || null;
+    const area = plan.area_id === "none" ? "Area not known" : areas.find((a) => a.id === plan.area_id)?.name || null;
+    const scope = [
+      superAdmin ? "This person is a super admin and sees every department." : "This person is a department administrator; the data is their department's cases and cases not routed yet, and only their own staff are named.",
+      department ? `The data is narrowed to the department: ${department}.` : "",
+      area ? `The data is narrowed to the area: ${area}.` : "",
+    ].filter(Boolean).join(" ");
+
+    let answer;
+    try {
+      answer = await generate(answerPrompt({ now, scope }), [...history, { role: "user", content: reportMessage(question, blocks) }], { maxTokens: 700, temperature: 0.2 });
+    } catch (e) {
+      console.error(`[askAnalytics] answer failed: ${e.message}`);
+      throw fail(503, "The assistant couldn't answer just now. Please try again in a moment.");
+    }
+    const based_on = plan.periods.map((p) => ({ label: p.label, from: p.from.toISOString(), to: p.to.toISOString() }));
+    await audit(req, "ask_analytics", "Analytics", null, { new_value: { question, based_on, department, area, provider: answer.provider } });
+    res.json({ answer: answer.text, based_on, department, area });
   } catch (e) { send(res, next, e); }
 });
 

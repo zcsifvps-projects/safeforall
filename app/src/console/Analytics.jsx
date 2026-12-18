@@ -1,10 +1,12 @@
 // Analytics: how many cases came in, how many were taken and resolved, how fast, and by whom,
 // by area, department, officer and incident type. A super admin sees everything and can narrow to
 // one department; a department admin sees their department. See backend/src/lib/analytics.js.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/AuthContext";
 import { fn, isSuperRole, roleLabel, TYPE_LABEL, errText } from "./lib";
@@ -69,6 +71,68 @@ function Trend({ trend, unit }) {
         </div>
       </div>
     </div>
+  );
+}
+
+// Ask about these numbers. The server picks the period, department and area from the question,
+// builds the same report as this page (only what this person may see) and the AI answers from it
+// alone. Follow-up questions send the last few turns along. See backend/src/lib/analyticsAssistant.js.
+const EXAMPLES = [
+  "How many cases in Mtendere last month were never taken?",
+  "Which officer missed the most alerts this month, and why?",
+  "Compare this month with last month.",
+];
+function Ask() {
+  const [question, setQuestion] = useState("");
+  const [turns, setTurns] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const box = useRef(null);
+  const send = async (q) => {
+    const text = (q ?? question).trim();
+    if (text.length < 3 || busy) return;
+    const history = turns.filter((x) => !x.error).flatMap((x) => [{ role: "user", content: x.question }, { role: "assistant", content: x.answer }]).slice(-6);
+    setBusy(true); setQuestion("");
+    try {
+      const r = await fn("askAnalytics", { question: text, history });
+      setTurns((all) => [...all, { question: text, ...r }]);
+    } catch (e) {
+      setTurns((all) => [...all, { question: text, error: errText(e) }]);
+    } finally { setBusy(false); setTimeout(() => box.current?.focus(), 0); }
+  };
+  const basedOn = (t) => [t.based_on?.map((b) => b.label).join(" and "), t.department, t.area].filter(Boolean).join(" · ");
+  return (
+    <Panel title="Ask about these numbers" className="mb-6" action={turns.length ? <button type="button" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setTurns([])}>Clear</button> : null}>
+      {turns.length === 0 ? (
+        <div className="mb-4">
+          <p className="text-sm text-muted-foreground mb-3">Ask a question in your own words. Answers come only from the numbers you're allowed to see here, and say which period they cover.</p>
+          <div className="flex flex-wrap gap-2">
+            {EXAMPLES.map((e) => <button key={e} type="button" onClick={() => send(e)} disabled={busy} className="rounded-full border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-50">{e}</button>)}
+          </div>
+        </div>
+      ) : (
+        <ol className="space-y-5 mb-4" aria-live="polite">
+          {turns.map((t, i) => (
+            <li key={i} className="space-y-2">
+              <p className="text-sm font-medium">{t.question}</p>
+              {t.error ? <p className="text-sm text-red-600 dark:text-red-400">{t.error}</p> : (
+                <div className="rounded-lg bg-muted/60 px-4 py-3">
+                  <p className="text-sm whitespace-pre-wrap leading-relaxed">{t.answer}</p>
+                  {basedOn(t) ? <p className="text-xs text-muted-foreground mt-2">Based on: {basedOn(t)}</p> : null}
+                </div>
+              )}
+            </li>
+          ))}
+          {busy ? <li className="text-sm text-muted-foreground">Looking at the numbers…</li> : null}
+        </ol>
+      )}
+      <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <Textarea ref={box} value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={500} rows={1} placeholder="For example: how many emergencies were not taken within 5 minutes this week?"
+          className="min-h-10 resize-none" aria-label="Your question"
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+        <Button type="submit" disabled={busy || question.trim().length < 3}>{busy ? "Asking…" : "Ask"}</Button>
+      </form>
+      <p className="text-xs text-muted-foreground mt-2">Counts and officer names are sent to the AI service to answer. Survivor details never are. Questions are recorded in the audit log.</p>
+    </Panel>
   );
 }
 
@@ -145,6 +209,8 @@ export default function Analytics() {
         <Stat label="Time to take" value={minutes(t.median_minutes_to_take)} hint={`Median. Resolving takes ${hours(t.median_hours_to_resolve)}`} />
         <Stat label="Missed alerts" value={m.total} tone="alert" hint={m.reasons_waiting ? `${m.reasons_waiting} still need a reason` : "On-duty officers, 5-minute deadline"} />
       </div>
+
+      {data.assistant_available ? <Ask /> : null}
 
       <Panel title={data.period.unit === "week" ? "Received and taken each week" : "Received and taken each day"} className="mb-6">
         {t.received ? <Trend trend={data.trend} unit={data.period.unit} /> : <Empty title="No cases in this period" />}
