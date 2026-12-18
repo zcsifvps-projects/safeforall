@@ -94,6 +94,12 @@ test("police stations and routing", { skip: !dbReady && "set TEST_DATABASE_URL t
         { id: `ChIJfar0${tag}0002`, displayName: { text: `Far Police ${tag}` }, location: { latitude: near(9).lat, longitude: near(9).lng } },
       ] });
     }
+    if (u.endsWith("places:searchText")) {
+      const q = JSON.parse(init.body).textQuery.toLowerCase();
+      if (!q.includes("near")) return ok({ places: [] });
+      return ok({ places: [{ id: `ChIJnear${tag}0001`, displayName: { text: `Near Police ${tag}` }, location: { latitude: near(1).lat, longitude: near(1).lng }, formattedAddress: "Near road", types: ["police"] },
+        { id: `ChIJsrch${tag}0003`, displayName: { text: `Near Police Post ${tag}` }, location: { latitude: near(3).lat, longitude: near(3).lng }, types: ["police"] }] });
+    }
     if (u.includes("/v1/places/")) {
       const id = u.split("/v1/places/")[1];
       const isNear = id.startsWith("ChIJnear");
@@ -148,6 +154,26 @@ test("police stations and routing", { skip: !dbReady && "set TEST_DATABASE_URL t
     assert.equal(again.json.added[0].id, nearStation.id);
     const rescan = await fn("scanGoogleStations", tok.superAdmin, { center_lat: SPOT.lat, center_lng: SPOT.lng, radius_km: 12 });
     assert.ok(rescan.json.candidates.every((c) => c.added));
+  });
+
+  await t.test("searching Google Maps by name, with stations already in BEKA flagged", async () => {
+    assert.equal((await fn("searchGoogleStations", tok.admin, { query: "near police" })).status, 403);
+    assert.equal((await fn("searchGoogleStations", tok.superAdmin, { query: "ne" })).status, 400);
+    const r = await fn("searchGoogleStations", tok.superAdmin, { query: `near police ${tag}` });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.results.length, 2);
+    const already = r.json.results.find((x) => x.google_place_id === nearStation.google_place_id);
+    assert.equal(already.added, true, "the one added earlier is marked");
+    assert.equal(already.station_id, nearStation.id);
+    assert.equal(r.json.results.find((x) => x.google_place_id !== nearStation.google_place_id).added, false);
+    assert.ok(r.json.in_beka.some((x) => x.id === nearStation.id), "similar names already in BEKA are listed");
+    const none = await fn("searchGoogleStations", tok.superAdmin, { query: "nothing like this" });
+    assert.deepEqual(none.json.results, []);
+    // The new one can be added straight from the search.
+    const add = await fn("addGoogleStations", tok.superAdmin, { place_ids: [`ChIJsrch${tag}0003`] });
+    assert.equal(add.json.added.length, 1);
+    stationIds.push(add.json.added[0].id);
+    await fn("saveStation", tok.superAdmin, { id: add.json.added[0].id, is_active: false }); // keep it out of the routing tests
   });
 
   await t.test("stations added by hand, and Google's details can't be overwritten", async () => {

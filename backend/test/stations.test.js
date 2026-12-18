@@ -108,6 +108,30 @@ test("Google: what is sent and how the answers are read", async (t) => {
   assert.ok(seen.at(-1).url.endsWith("/v1/places/ChIJabc123456"));
   await assert.rejects(google.placeDetails("../../etc/passwd"), /Not a Google place id/);
 
+  // Name search: police only first; if nothing, any place, marked with whether it is police.
+  let n = 0;
+  const realReply = reply;
+  globalThis.fetch = async (url, init = {}) => {
+    seen.push({ url: String(url), headers: init.headers || {}, body: init.body ? JSON.parse(init.body) : null });
+    n++;
+    const body = n === 1 ? { places: [] } : { places: [{ id: "ChIJkabwata0001", displayName: { text: "Kabwata Police" }, location: { latitude: -15.437, longitude: 28.31 }, types: ["point_of_interest"] }] };
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+  const byName = await google.searchPlacesByName("Kabwata police");
+  assert.equal(seen.at(-2).url, "https://places.googleapis.com/v1/places:searchText");
+  assert.equal(seen.at(-2).body.strictTypeFiltering, true, "police stations only, first");
+  assert.equal(seen.at(-1).body.strictTypeFiltering, false, "then any place");
+  assert.equal(seen.at(-1).body.regionCode, "ZM");
+  assert.ok(seen.at(-1).body.locationBias.rectangle, "steered to Zambia");
+  assert.ok(!seen.at(-1).headers["X-Goog-FieldMask"].includes("PhoneNumber"));
+  assert.equal(byName.length, 1);
+  assert.equal(byName[0].police, false, "marked as not filed under police by Google");
+  globalThis.fetch = async (url, init = {}) => {
+    seen.push({ url: String(url), headers: init.headers || {}, body: init.body ? JSON.parse(init.body) : null });
+    return new Response(typeof reply === "string" ? reply : JSON.stringify(reply), { status: 200 });
+  };
+  reply = realReply;
+
   reply = { routes: [{ distanceMeters: 4200, duration: "612s" }] };
   assert.deepEqual(await google.drivingRoute({ lat: -15.41, lng: 28.28 }, { lat: -15.4, lng: 28.35 }), { distance_m: 4200, duration_s: 612 });
   assert.equal(seen.at(-1).body.travelMode, "DRIVE");

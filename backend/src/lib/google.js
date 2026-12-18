@@ -70,6 +70,25 @@ export async function searchPoliceNearby(lat, lng, radiusKm) {
   return (data.places || []).map(toStation).filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng));
 }
 
+// Zambia, as a box (south-west and north-east corners), to steer name searches to Zambian places.
+const ZAMBIA = { low: { latitude: -18.08, longitude: 21.99 }, high: { latitude: -8.2, longitude: 33.71 } };
+
+// Places on Google Maps matching what the super admin typed, such as "Kabwata police". Police
+// stations only, unless none match: then any place, each marked with whether Google lists it as
+// police, so a station Google has filed under another type can still be found.
+export async function searchPlacesByName(query) {
+  const fields = [...SEARCH_FIELDS, "types"].map((f) => `places.${f}`).join(",");
+  const ask = (strict) => post("https://places.googleapis.com/v1/places:searchText", {
+    textQuery: query, includedType: "police", strictTypeFiltering: strict,
+    regionCode: "ZM", locationBias: { rectangle: ZAMBIA }, pageSize: 10,
+  }, fields);
+  let data = await ask(true);
+  if (!data.places?.length) data = await ask(false);
+  return (data.places || [])
+    .map((p) => ({ ...toStation(p), police: (p.types || []).includes("police") }))
+    .filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng));
+}
+
 // One place, fresh from Google (used to add a station and to keep it up to date).
 export async function placeDetails(placeId) {
   if (!/^[A-Za-z0-9_-]{10,300}$/.test(String(placeId))) throw new Error("Not a Google place id");

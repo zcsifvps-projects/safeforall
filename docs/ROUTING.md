@@ -25,7 +25,14 @@ before. The location still reaches the officers as soon as it arrives.
 
 Console → **Police stations**. Administrators can see the list; the super admin manages it.
 
-- **Find on Google Maps**: search around an area (from the Areas list) or a point, up to 50 km.
+- **Find on Google Maps → By name**: type part of a station's name, such as "Kabwata". As you type,
+  matching police stations from Google Maps appear with their address and exact location, and
+  **Add** saves one with its location filled in. Stations already in BEKA with a similar name are
+  listed first, and Google results already added are marked "Added", so nothing is added twice. If
+  Google has no police station by that name, other places by that name are shown, each with a
+  warning that Google doesn't list it as a police station. The suggestions come from Google Maps'
+  own search, not from an AI model, so the locations are Google's, never guessed.
+- **Find on Google Maps → In an area**: search around an area (from the Areas list) or a point, up to 50 km.
   Larger areas are searched in pieces automatically, because Google returns at most 20 places per
   search. Tick the real, working stations and add them.
 - **Add by hand**: for a station that isn't on Google Maps.

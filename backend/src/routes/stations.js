@@ -3,6 +3,9 @@
 //   POST /functions/listStations        staff: every station, with how many officers each has
 //   POST /functions/scanGoogleStations  { center_lat, center_lng, radius_km } | { area_id }
 //                                       super admin: police stations Google Maps knows in an area
+//   POST /functions/searchGoogleStations { query }  super admin: police stations on Google Maps
+//                                       whose name matches, as they type, and stations already in
+//                                       BEKA with a similar name
 //   POST /functions/addGoogleStations   { place_ids }  super admin: add stations found on Google
 //   POST /functions/saveStation         { id?, name, lat, lng, address, phone, district, province,
 //                                         is_active }  super admin: add or change a station by hand
@@ -24,7 +27,7 @@ import { audit } from "../lib/audit.js";
 import { rateLimit } from "../lib/security.js";
 import { maySee } from "./activity.js";
 import { nearestStations, searchTiles, cleanStation, navigateUrl, pointOk } from "../lib/stations.js";
-import { mapsConfigured, embedKey, searchPoliceNearby, placeDetails, drivingRoute, drivingToEach } from "../lib/google.js";
+import { mapsConfigured, embedKey, searchPoliceNearby, searchPlacesByName, placeDetails, drivingRoute, drivingToEach } from "../lib/google.js";
 import { distanceKm, PROVINCES } from "../lib/areas.js";
 
 const router = express.Router();
@@ -84,6 +87,30 @@ router.post("/scanGoogleStations", requireAuth, requireRole("super_admin"), asyn
       .sort((a, b) => a.distance_km - b.distance_km);
     await audit(req, "scan_google_stations", "PoliceStation", null, { new_value: { lat, lng, radius_km: radius, searches: tiles.length, found: candidates.length } });
     res.json({ center: { lat, lng }, radius_km: radius, searches: tiles.length, candidates });
+  } catch (e) { send(res, next, e); }
+});
+
+// Words that say nothing about which station it is, left out when matching names.
+const FILLER = new Set(["police", "station", "post", "zambia", "lusaka", "the", "of"]);
+const words = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 1 && !FILLER.has(w));
+
+router.post("/searchGoogleStations", requireAuth, requireRole("super_admin"), async (req, res, next) => {
+  try {
+    const query = typeof req.body?.query === "string" ? req.body.query.trim().replace(/\s+/g, " ").slice(0, 100) : "";
+    if (query.length < 3) throw fail(400, "Type at least 3 letters");
+    const all = await asSystem(() => prisma.policeStation.findMany({ select: { id: true, name: true, google_place_id: true, is_active: true, address: true } }));
+    // Stations already in BEKA whose name shares a word with the search, so they aren't added twice.
+    const q = words(query);
+    const in_beka = q.length ? all.filter((s) => words(s.name).some((w) => q.some((x) => w.startsWith(x) || x.startsWith(w)))).slice(0, 5) : [];
+    if (!mapsConfigured()) return res.json({ google: false, results: [], in_beka });
+    if (!rateLimit(`stationsearch:${req.user.id}`, 300, 60 * 60 * 1000).ok) throw fail(429, "That's a lot of searches this hour. Please try again later.");
+    let found;
+    try { found = await searchPlacesByName(query); } catch (e) { throw googleDown(e); }
+    const added = new Map(all.filter((s) => s.google_place_id).map((s) => [s.google_place_id, s.id]));
+    res.json({
+      google: true, in_beka,
+      results: found.filter((s) => !s.closed).map((s) => ({ ...s, added: added.has(s.google_place_id), station_id: added.get(s.google_place_id) || null })),
+    });
   } catch (e) { send(res, next, e); }
 });
 

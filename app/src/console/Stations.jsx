@@ -2,9 +2,9 @@
 // officer's station is set on the People page. The super admin finds stations on Google Maps
 // ("Find on Google Maps"), adds the right ones, and can add stations Google doesn't know by hand.
 // Administrators see the list. See backend/src/routes/stations.js.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MapPin, Search, Plus } from "lucide-react";
+import { MapPin, Search, Plus, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +26,77 @@ const parsePoint = (s) => {
   return m ? [Number(m[1]), Number(m[2])] : null;
 };
 
+// Search Google Maps by name: suggestions appear as the super admin types, each with its address
+// and exact location from Google, and is added with one click. Stations already in BEKA with a
+// similar name are shown first, so nothing is added twice.
+function ByName() {
+  const qc = useQueryClient(); const { toast } = useToast();
+  const [q, setQ] = useState("");
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(null);
+  const [problem, setProblem] = useState("");
+  const seq = useRef(0);
+  useEffect(() => {
+    const text = q.trim();
+    if (text.length < 3) { setRes(null); setProblem(""); return undefined; }
+    const mine = ++seq.current;
+    const t = setTimeout(async () => {
+      setBusy(true);
+      try { const r = await fn("searchGoogleStations", { query: text }); if (mine === seq.current) { setRes(r); setProblem(""); } }
+      catch (err) { if (mine === seq.current) setProblem(errText(err)); }
+      finally { if (mine === seq.current) setBusy(false); }
+    }, 450);
+    return () => clearTimeout(t);
+  }, [q]);
+  const add = async (c) => {
+    setAdding(c.google_place_id);
+    try {
+      const r = await fn("addGoogleStations", { place_ids: [c.google_place_id] });
+      if (!r.added.length) throw new Error("Google didn't return that place. Try again in a moment.");
+      qc.invalidateQueries({ queryKey: ["stations"] });
+      setRes((cur) => cur && { ...cur, results: cur.results.map((x) => (x.google_place_id === c.google_place_id ? { ...x, added: true } : x)) });
+      toast({ title: `${r.added[0].name} added`, description: "Its location and address came from Google Maps." });
+    } catch (err) { toast({ title: "Couldn't add it", description: errText(err), variant: "destructive" }); }
+    finally { setAdding(null); }
+  };
+  return (
+    <div className="grid gap-3">
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Station name, for example Kabwata or Chelstone" className="pl-9" aria-label="Station name" />
+        {busy ? <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" /> : null}
+      </div>
+      {problem ? <p className="text-sm text-red-600 dark:text-red-400" role="alert">{problem}</p> : null}
+      {res?.in_beka?.length ? (
+        <div className="rounded-lg bg-muted/60 px-4 py-3 text-sm">
+          <p className="font-medium mb-1">Already in BEKA with a similar name</p>
+          <ul className="text-muted-foreground space-y-0.5">{res.in_beka.map((s) => <li key={s.id}>{s.name}{s.is_active ? "" : " (not in use)"}</li>)}</ul>
+        </div>
+      ) : null}
+      {res && !res.google ? <p className="text-sm text-amber-700 dark:text-amber-400">Google Maps isn't set up on this server, so only stations already in BEKA can be shown.</p> : null}
+      {res?.google && res.results.length === 0 && !busy ? <Empty title="Google Maps has no police station by that name" hint="Try another spelling or a nearby place name, search an area instead, or add it by hand." /> : null}
+      {res?.results?.length ? (
+        <div className="max-h-80 overflow-y-auto rounded-lg border divide-y">
+          {res.results.map((c) => (
+            <div key={c.google_place_id} className="flex items-start gap-3 px-4 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{c.name}</span>
+                <span className="block text-xs text-muted-foreground truncate">{c.address || "No address on Google"} · {c.lat.toFixed(4)}, {c.lng.toFixed(4)}</span>
+                {!c.police ? <span className="block text-xs text-amber-700 dark:text-amber-400">Google doesn't list this as a police station. Check before adding.</span> : null}
+              </span>
+              <a href={mapLink(c)} target="_blank" rel="noreferrer" className="mt-1 text-muted-foreground hover:text-foreground" aria-label={`${c.name} on Google Maps`}><MapPin className="h-4 w-4" /></a>
+              {c.added ? <span className="inline-flex items-center gap-1 text-sm text-emerald-700 dark:text-emerald-400 whitespace-nowrap"><Check className="h-4 w-4" />Added</span>
+                : <Button size="sm" onClick={() => add(c)} disabled={!!adding}>{adding === c.google_place_id ? "Adding…" : "Add"}</Button>}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {!res && !problem ? <p className="text-sm text-muted-foreground">Suggestions come from Google Maps as you type. Adding one fills in its exact location and address for you.</p> : null}
+    </div>
+  );
+}
+
 function FindOnGoogle({ onClose }) {
   const qc = useQueryClient(); const { toast } = useToast();
   const { data: areaData } = useQuery({ queryKey: ["areas"], queryFn: () => fn("listAreas", {}) });
@@ -35,6 +106,7 @@ function FindOnGoogle({ onClose }) {
   const [chosen, setChosen] = useState({});
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [mode, setMode] = useState("name");
 
   const search = async (e) => {
     e.preventDefault(); setProblem("");
@@ -71,8 +143,15 @@ function FindOnGoogle({ onClose }) {
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Find police stations on Google Maps</DialogTitle>
-          <DialogDescription>Search an area, then tick the stations to add. Check each one is a real, working station before adding it.</DialogDescription>
+          <DialogDescription>Search by name, or list every station in an area. Check each one is a real, working station before adding it.</DialogDescription>
         </DialogHeader>
+        <div className="inline-flex rounded-lg border p-0.5 text-sm w-fit" role="tablist" aria-label="How to search">
+          {[["name", "By name"], ["area", "In an area"]].map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}
+              className={`rounded-md px-3 py-1.5 ${mode === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>{l}</button>
+          ))}
+        </div>
+        {mode === "name" ? <ByName /> : (<>
         <form onSubmit={search} className="grid gap-3 sm:grid-cols-[1fr_1fr_7rem_auto] sm:items-end">
           <div className="grid gap-1.5"><Label>Area</Label>
             <Select value={where.area_id || "__point__"} onValueChange={(v) => setWhere({ ...where, area_id: v === "__point__" ? "" : v })}>
@@ -102,9 +181,10 @@ function FindOnGoogle({ onClose }) {
             </div>
           )
         ) : null}
+        </>)}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Close</Button>
-          {result?.candidates.length ? <Button disabled={busy || picked === 0} onClick={add}>{busy ? "Adding…" : `Add ${picked} station${picked === 1 ? "" : "s"}`}</Button> : null}
+          {mode === "area" && result?.candidates.length ? <Button disabled={busy || picked === 0} onClick={add}>{busy ? "Adding…" : `Add ${picked} station${picked === 1 ? "" : "s"}`}</Button> : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -138,7 +218,7 @@ function StationDialog({ station, onClose }) {
         <form onSubmit={save}>
           <DialogHeader>
             <DialogTitle>{station?.id ? station.name : "Add a station by hand"}</DialogTitle>
-            <DialogDescription>{fromGoogle ? "The name, address and location come from Google Maps and are kept up to date automatically." : "For a station that isn't on Google Maps."}</DialogDescription>
+            <DialogDescription>{fromGoogle ? "The name, address and location come from Google Maps and are kept up to date automatically." : "For a station that isn't on Google Maps. If it is, use Find on Google Maps instead: its location fills in by itself."}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
             {!fromGoogle ? (<>
