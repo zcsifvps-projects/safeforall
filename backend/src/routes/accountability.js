@@ -18,7 +18,7 @@ import { caseInScope } from "../lib/rbac.js";
 import { isAdmin } from "../policies.js";
 import { audit } from "../lib/audit.js";
 import { alertStaff } from "../lib/dispatch.js";
-import { REASONS, reopenedClaim, isEmergency } from "../lib/accountability.js";
+import { REASONS, CLAIM_MINUTES, reopenedClaim, isEmergency } from "../lib/accountability.js";
 
 const router = express.Router();
 const STAFF = ["super_admin", "admin", "responder"];
@@ -54,7 +54,7 @@ router.post("/myMissedAlerts", requireAuth, requireRole(...STAFF), async (req, r
         };
       });
     });
-    res.json({ missed: rows, reasons: REASONS });
+    res.json({ missed: rows, reasons: REASONS, claim_minutes: CLAIM_MINUTES });
   } catch (e) { next(e); }
 });
 

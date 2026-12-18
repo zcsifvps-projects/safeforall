@@ -15,7 +15,8 @@
 // Ordinary reports (not emergency alerts) keep the single escalation in lib/escalation.js.
 import { prisma, asSystem } from "../db.js";
 
-export const CLAIM_MINUTES = Number(process.env.ESCALATION_MINUTES) || 5;
+export { CLAIM_MINUTES } from "./reasons.js";
+import { CLAIM_MINUTES } from "./reasons.js";
 export const MAX_LEVEL = 3;
 const MINUTE = 60 * 1000;
 // The escalation check runs once a minute; allow for that when deciding whose deadline passed.

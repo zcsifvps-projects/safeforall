@@ -1,5 +1,5 @@
 // Asks an officer why they didn't take an emergency alert they missed: they were on duty, were
-// alerted, and nobody had taken it when the 5-minute deadline passed. Shown when the console
+// alerted, and nobody had taken it when the claim deadline (10 minutes unless set otherwise) passed. Shown when the console
 // opens, one alert at a time. "Answer later" hides it until the next visit; the question stays
 // until it is answered. See backend/src/routes/accountability.js.
 import { useState } from "react";
@@ -45,7 +45,7 @@ export default function MissedAlerts() {
             <div className="space-y-1 text-sm">
               <p>
                 You were on duty when emergency <Link to={`/console/cases/${m.case_id}`} className="font-mono font-medium text-foreground underline" onClick={() => setLater(true)}>{m.case_ref}</Link> came
-                in at {time(m.alerted_at)}{m.seen_at ? `, and you opened it at ${time(m.seen_at)}` : ""}. Nobody had taken it 5 minutes later.
+                in at {time(m.alerted_at)}{m.seen_at ? `, and you opened it at ${time(m.seen_at)}` : ""}. Nobody had taken it {data.claim_minutes || 10} minutes later.
               </p>
               <p>{m.claimed_by ? `${m.claimed_by} took it at ${time(m.claimed_at)}.` : "Nobody has taken it yet."}{missed.length > 1 ? ` ${missed.length - 1} more after this one.` : ""}</p>
             </div>
