@@ -330,6 +330,10 @@ model Case {
   unclaimed_since        DateTime?
   escalation_level       Int      @default(0)
   claim_round            Int      @default(0)
+  // The area the incident happened in, when a staff member set it. Without it, analytics place
+  // the case in the nearest registered area to its location (lib/areas.js).
+  area_id                String?
+  area                   Area?    @relation(fields: [area_id], references: [id], onDelete: SetNull)
   report_source          ReportSource @default(report)
   channel                Channel  @default(app)
   client_idempotency_key String?  @unique
@@ -338,6 +342,26 @@ model Case {
   updated_date DateTime @updatedAt
   created_by   String?
   @@index([department_id])
+  @@index([created_date])
+}
+
+// A named area, such as a compound or township (Mtendere, Kalingalinga), with a centre point and
+// a radius. Analytics group cases by area. The super admin keeps the list.
+model Area {
+  id           String    @id @default(cuid())
+  name         String
+  district     String?
+  province     Province?
+  center_lat   Float
+  center_lng   Float
+  radius_km    Float     @default(2)
+  is_active    Boolean   @default(true)
+  created_date DateTime  @default(now())
+  updated_date DateTime  @updatedAt
+  created_by   String?
+  cases        Case[]
+
+  @@unique([name, district])
 }
 
 model CaseUpdate {

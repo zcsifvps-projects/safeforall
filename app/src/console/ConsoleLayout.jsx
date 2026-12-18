@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Siren, FolderOpen, Users, Building2, ScrollText, LifeBuoy, ShieldCheck, LogOut, Sun, Moon, Monitor, ChevronsUpDown, Activity as ActivityIcon } from "lucide-react";
+import { LayoutDashboard, Siren, FolderOpen, Users, Building2, ScrollText, LifeBuoy, ShieldCheck, LogOut, Sun, Moon, Monitor, ChevronsUpDown, Activity as ActivityIcon, BarChart3, Map as MapIcon } from "lucide-react";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger } from "@/components/ui/sidebar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
@@ -21,12 +21,14 @@ const NAV = [
     { to: "/console/cases", icon: FolderOpen, text: "Cases" },
   ] },
   { label: "Manage", show: isAdminRole, items: [
+    { to: "/console/analytics", icon: BarChart3, text: "Analytics" },
     { to: "/console/people", icon: Users, text: "People" },
     { to: "/console/activity", icon: ActivityIcon, text: "Staff activity" },
     { to: "/console/resources", icon: LifeBuoy, text: "Resources" },
   ] },
   { label: "Platform", show: isSuperRole, items: [
     { to: "/console/departments", icon: Building2, text: "Departments" },
+    { to: "/console/areas", icon: MapIcon, text: "Areas" },
     { to: "/console/audit", icon: ScrollText, text: "Audit log" },
   ] },
 ];

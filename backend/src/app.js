@@ -9,6 +9,7 @@ import authRoutes from "./routes/auth.js";
 import staffAuthRoutes from "./routes/staffAuth.js";
 import activityRoutes from "./routes/activity.js";
 import accountabilityRoutes from "./routes/accountability.js";
+import analyticsRoutes from "./routes/analytics.js";
 import entityRoutes from "./routes/entities.js";
 import functionRoutes from "./routes/functions.js";
 import integrationRoutes, { serveUpload } from "./routes/integrations.js";
@@ -76,7 +77,7 @@ export function buildApp() {
   app.use("/auth", (req, res, next) => asSystem(next), authRoutes);
   // Expired or invalid credentials get 401 (so clients refresh) instead of being treated as anonymous.
   app.use("/entities", rejectInvalidCredentials, entityRoutes);
-  app.use("/functions", rejectInvalidCredentials, activityRoutes, accountabilityRoutes, functionRoutes);
+  app.use("/functions", rejectInvalidCredentials, activityRoutes, accountabilityRoutes, analyticsRoutes, functionRoutes);
   app.use("/integrations", rejectInvalidCredentials, integrationRoutes);
 
   app.use((req, res) => res.status(404).json({ message: "Not found" }));
