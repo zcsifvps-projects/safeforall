@@ -12,6 +12,7 @@ import { Screen, Text, Group, Row, Sheet, Input, Btn, Err, Segmented, Avatar, Se
 import { C, useMode } from "../../src/theme";
 import PhoneInput from "../../src/PhoneInput";
 import { useUpdate, installedVersion } from "../../src/update";
+import { DEVELOPER } from "../../src/credits";
 
 const FAQ = [
   ["What does the HELP button do?", "It sends an emergency alert with your location to responders and to your emergency contacts."],
@@ -106,6 +107,7 @@ export default function SettingsScreen() {
         <Row icon={HelpCircle} title="Help and FAQ" onPress={() => setSheet("help")} />
         <Row icon={FileText} title="Terms and privacy" onPress={() => setSheet("legal")} />
         <Row title="Version" value={installedVersion() || "1.0"} chevron={false} />
+        <Row title="Developed by" sub={DEVELOPER.name} value={DEVELOPER.short} onPress={() => Linking.openURL(DEVELOPER.url).catch(() => {})} />
       </Group>
 
       <Group>
