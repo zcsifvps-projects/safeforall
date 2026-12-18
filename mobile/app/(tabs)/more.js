@@ -87,7 +87,7 @@ export default function SettingsScreen() {
         <View style={{ padding: 12 }}><Segmented options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} value={mode} onChange={setMode} /></View>
       </Group>
 
-      <Group title="Safety">
+      <Group title="Safety" footer="Quick exit: press Quick exit at the top of any page, or tap an empty space three times quickly. BEKA switches to a plain weather screen.">
         <Row icon={MapPin} title={location?.granted ? "Manage location access" : "Enable location"} sub={location?.granted ? "Allowed. Manage background access in phone settings." : location?.canAskAgain === false ? "Open phone settings → BEKA → Location." : "Allow BEKA to include your position in an alert."} onPress={changeLocation} />
         <Row icon={KeyRound} title="App lock" value={lockOn ? "On" : "Off"} onPress={() => setSheet("lock")} />
         <Row icon={Mic} title="Record audio on HELP" sub="20 seconds, saved privately in your vault" right={<Switch value={audio} onValueChange={toggleAudio} trackColor={{ true: C.primary, false: C.border }} thumbColor="#fff" />} />
