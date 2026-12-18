@@ -159,6 +159,9 @@ See `backend/.env.example`. New: `JWT_SECRET_PREVIOUS`, `AUTH_ISSUER`, `AUTH_AUD
 # backend unit tests (no database)
 cd backend && npm test
 # sign-in + access control against a THROWAWAY database (never the live one)
+# The files run one at a time: they share the database, and the escalation job in the
+# accountability and station tests acts on every overdue case, so running them together collides.
+# The database user must not be a superuser (superusers skip row-level security).
 TEST_DATABASE_URL=postgresql://USER:PASS@localhost:5432/beka_test npm run test:security
 # phone session logic, from the repository root
 node --experimental-vm-modules --test mobile/test/*.cjs
