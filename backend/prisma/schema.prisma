@@ -329,7 +329,7 @@ model Case {
   dispatched_at          String?
   escalation_count       Int      @default(0)
   // Claiming (lib/accountability.js). A case is unclaimed while nobody is assigned. The clock
-  // starts at unclaimed_since (or creation); every 5 minutes unclaimed it escalates one level,
+  // starts at unclaimed_since (or creation); every 10 minutes unclaimed (CLAIM_MINUTES) it escalates one level,
   // up to 3. Releasing a case starts a new round with a fresh clock.
   unclaimed_since        DateTime?
   escalation_level       Int      @default(0)

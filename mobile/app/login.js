@@ -6,6 +6,7 @@ import { useAuth } from "../src/auth";
 import { AuthShell, AuthH, AuthP, AuthLink, DInput, HeroBtn, Text, Err } from "../src/ui";
 import { Pressable } from "react-native";
 import { armLoginTransition, disarmLoginTransition } from "../src/transition";
+import { DEVELOPER } from "../src/credits";
 
 // Same three steps as the PWA: Continue with Email, then email, then password.
 export default function Login() {
@@ -36,6 +37,7 @@ export default function Login() {
         <HeroBtn title="Continue with Email" onPress={() => goTo(1)} icon={<Mail size={20} color="#fff" />} right={<ChevronRight size={20} color="#fff" />} />
         <Text style={{ textAlign: "center", fontSize: 12, marginTop: 8, color: "rgba(255,255,255,0.3)" }}>Safe, encrypted & confidential</Text>
         <View style={{ marginTop: 4 }}>{Register}</View>
+        <Text style={{ textAlign: "center", fontSize: 12, marginTop: 28, color: "rgba(255,255,255,0.35)" }}>Developed by {DEVELOPER.short}, {DEVELOPER.name}</Text>
       </>)}
       {view === 1 && (<>
         <Back to={0} />

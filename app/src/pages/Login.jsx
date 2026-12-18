@@ -7,6 +7,7 @@ import PillButton from "@/components/PillButton";
 import OtpTiles from "@/components/OtpTiles";
 import { CodeSentTo, OtpCountdown } from "@/components/OtpParts";
 import { AUTH, AUTH_BG, AUTH_HEADER } from "@/lib/authTheme";
+import { DEVELOPER } from "@/lib/credits";
 import { spring, settle, fade, reducedFade, sec, ms, stagger, EASE_OUT } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
 import { boot, onBootChange, signalAppReady, loginIntroWanted, loginIntroStarted, markFreshLogin, useBoot } from "@/lib/boot";
@@ -334,6 +335,10 @@ export default function Login() {
           </AnimatePresence>
         </div>
       </div>
+
+      <p style={{ position: "absolute", bottom: "max(16px, env(safe-area-inset-bottom))", left: 0, right: 0, textAlign: "center", fontSize: "12px", color: "rgba(255,255,255,0.4)", margin: 0 }}>
+        Developed by <a href={DEVELOPER.url} target="_blank" rel="noopener noreferrer" style={{ color: "rgba(255,255,255,0.6)" }}>{DEVELOPER.short}</a>
+      </p>
 
       {/* Signed in: a dark cover fades in so the reload into the app is not a visible cut. */}
       {leaving && (

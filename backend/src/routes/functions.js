@@ -540,8 +540,9 @@ router.post("/adminReviewStaffRequest", requireAuth, requireRole("super_admin"),
       }, tx);
       return { target: { ...target, role: approve ? role : target.role }, department };
     });
-    // A declined registration can't have a session, but make sure nothing survives.
-    if (!approve) await revokeAllSessions(target.id, "staff_rejected");
+    // Either way, any session the account already had ends: after approval the person signs in
+    // again with their staff role and its session limits; a declined registration keeps nothing.
+    await revokeAllSessions(target.id, approve ? "role_changed" : "staff_rejected");
     const sms = await smsDecision(target.login_phone, approve);
     await tellApprovalsInbox(approve ? "approved" : "rejected", target, { by: req.user.full_name || req.user.email, department: department?.name, note });
     res.json({ success: true, status: approve ? "active" : "rejected", sms_sent: !!sms?.ok });

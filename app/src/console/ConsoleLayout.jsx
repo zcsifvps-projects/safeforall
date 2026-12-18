@@ -12,6 +12,7 @@ import { getThemeMode, setThemeMode } from "@/lib/theme";
 import { useState } from "react";
 import { ent, isAdminRole, isSuperRole, roleLabel, OPEN } from "./lib";
 import MissedAlerts from "./MissedAlerts";
+import { DEVELOPER } from "@/lib/credits";
 
 // Sidebar groups. Items appear only for roles that may use them; the server enforces the same rules.
 const NAV = [
@@ -137,6 +138,7 @@ export default function ConsoleLayout() {
               <DropdownMenuItem onClick={() => logout()}><LogOut className="h-4 w-4 mr-2" />Sign out</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <p className="px-2 pb-1 text-[11px] leading-tight text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden">Developed by <a href={DEVELOPER.url} target="_blank" rel="noopener noreferrer" className="hover:underline" title={DEVELOPER.name}>{DEVELOPER.short}</a></p>
         </SidebarFooter>
         <SidebarRail />
       </Sidebar>

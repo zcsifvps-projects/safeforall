@@ -5,7 +5,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import { useAudioRecorder, RecordingPresets, AudioModule, setAudioModeAsync } from "expo-audio";
 import Svg, { Defs, RadialGradient, Stop, Circle } from "react-native-svg";
-import { X, FileText, FolderOpen } from "lucide-react-native";
+import { FileText, FolderOpen } from "lucide-react-native";
 import { api, entity } from "../../src/api";
 import { stopTracking, getActiveCase, onActiveCase } from "../../src/location";
 import { useAuth } from "../../src/auth";
@@ -187,14 +187,9 @@ export default function Home() {
   ]);
 
   const fill = progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
-  const quickExit = (
-    <Pressable onPress={() => router.replace("/decoy")} accessibilityLabel="Quick exit" hitSlop={8} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: C.mutedBg, opacity: pressed ? 0.6 : 1 })}>
-      <X size={14} color={C.muted} /><Text style={{ color: C.muted, fontSize: 14, fontWeight: "600" }}>Quick exit</Text>
-    </Pressable>
-  );
 
   return (
-    <Screen right={quickExit} scroll={false} pad={false}>
+    <Screen scroll={false} pad={false}>
       <Animated.View style={[{ alignItems: "center", paddingTop: 12 }, enter.tagline]}><Tagline /></Animated.View>
 
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 }}>

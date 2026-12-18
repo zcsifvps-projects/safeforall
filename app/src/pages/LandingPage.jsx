@@ -393,7 +393,7 @@ export default function LandingPage() {
             <div className="bk-fdesc">A Safe4All initiative for gender-based violence emergency response across the Republic of Zambia.</div>
             <div className="bk-fproduct">
               A product of{" "}
-              <a href="https://zcsi-foundation.org" target="_blank" rel="noopener noreferrer">Zambian Cyber Security Initiative Foundation</a>
+              <a href="https://zcsi-foundation.org" target="_blank" rel="noopener noreferrer">Zambian Cybersecurity Initiative Foundation (ZCSIF)</a>
             </div>
           </div>
           <div className="bk-fcol">

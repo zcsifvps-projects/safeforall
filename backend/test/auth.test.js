@@ -341,12 +341,16 @@ test("authentication and sessions", { skip: !dbReady && "set TEST_DATABASE_URL t
 
     const promoted = await person("promoted");
     const ps = await mobileLogin(promoted);
-    const codeValue = `T${tag}`.toUpperCase();
-    const ac = await prisma.accessCode.create({ data: { code: codeValue, role: "responder", is_active: true, max_uses: 1, uses: 0, created_by: admin.email } });
-    const red = await http("POST", "/functions/redeemAccessCode", { body: { code: codeValue }, headers: bearer(ps.access_token) });
+    // Roles change when the super admin approves a staff registration (access codes are retired).
+    // Any session the person already had ends, so they sign in again with staff session limits.
+    const dept = await sys(() => prisma.department.create({ data: { code: `AUTH${tag}`.toUpperCase().slice(0, 20), name: `Auth test ${tag}`, handles: [] } }));
+    await sys(() => prisma.user.update({ where: { id: promoted.id }, data: { staff_status: "pending_approval", login_phone: `+26097${String(Date.now()).slice(-7)}` } }));
+    const red = await http("POST", "/functions/adminReviewStaffRequest", { body: { user_id: promoted.id, decision: "approve", role: "responder", department_id: dept.id }, headers: bearer(adminToken) });
     assert.equal(red.status, 200, JSON.stringify(red.json));
-    await prisma.accessCode.delete({ where: { id: ac.id } });
     assert.equal((await http("GET", "/auth/me", { headers: bearer(ps.access_token) })).status, 401, "signs in again to get staff session limits");
+    assert.equal((await refreshMobile(ps.refresh_token)).status, 401, "the old session can't be refreshed either");
+    await sys(() => prisma.user.update({ where: { id: promoted.id }, data: { department_id: null } }));
+    await sys(() => prisma.department.delete({ where: { id: dept.id } }));
 
     const gone = await person("deleted");
     const gs = await mobileLogin(gone);
