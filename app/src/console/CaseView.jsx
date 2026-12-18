@@ -1,5 +1,5 @@
 import { SecureImg } from "@/lib/file-url";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, MapPin, Sparkles } from "lucide-react";
@@ -8,8 +8,44 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
-import { ent, fn, when, ago, mapsLink, errText, STATUS, TYPE_LABEL, isAdminRole } from "./lib";
-import { Panel, StatusDot, RiskDot, Loading, Empty } from "./ui";
+import { ent, fn, when, ago, mapsLink, errText, STATUS, TYPE_LABEL, isAdminRole, roleLabel } from "./lib";
+import { Panel, StatusDot, RiskDot, Loading, Empty, Dot } from "./ui";
+
+const OUTCOME = {
+  claimed: ["Took it", "bg-emerald-500"], taken_by_other: ["Someone else took it", "bg-zinc-400"],
+  missed: ["Missed it", "bg-red-500"], null: ["Waiting", "bg-amber-500"],
+};
+
+// Everyone alerted about an emergency, per round (a new round starts when the case is given back
+// or transferred), and what came of it. Administrators only.
+function WhoWasAlerted({ caseId }) {
+  const { data } = useQuery({ queryKey: ["case-recipients", caseId], queryFn: () => fn("caseAlertRecipients", { case_id: caseId }), refetchInterval: 15000 });
+  const rows = data?.recipients || [];
+  const rounds = [...new Set(rows.map((r) => r.round))];
+  return (
+    <Panel title="Who was alerted" flush>
+      {rows.length === 0 ? <Empty title="Nobody recorded yet" /> : rounds.map((round) => (
+        <div key={round}>
+          {rounds.length > 1 ? <p className="px-5 pt-3 text-xs uppercase tracking-wide text-muted-foreground">{round === data.claim_round ? "Current round" : `Round ${round + 1}`}</p> : null}
+          <ul className="divide-y">
+            {rows.filter((r) => r.round === round).map((r) => {
+              const [label, color] = OUTCOME[r.outcome] || OUTCOME.null;
+              return (
+                <li key={r.id} className="px-5 py-3 text-sm">
+                  <div className="flex items-center justify-between gap-3"><p className="font-medium truncate">{r.name}</p><Dot color={color} label={label} /></div>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {roleLabel(r.role)} · {r.on_duty ? "on duty" : "off duty (backup)"} · alerted {ago(r.alerted_at)}{r.level ? ` (escalation ${r.level})` : ""} · {r.seen_at ? `opened ${ago(r.seen_at)}` : "not opened"}
+                  </p>
+                  {r.outcome === "missed" ? <p className="text-xs mt-1">{r.reason ? <>Reason: <span className="text-foreground">{r.reason}</span></> : <span className="text-amber-600">No reason given yet</span>}</p> : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </Panel>
+  );
+}
 
 const Field = ({ label, children }) => (<div><dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt><dd className="mt-0.5 text-sm">{children || "—"}</dd></div>);
 
@@ -23,6 +59,9 @@ export default function CaseView() {
   const { data: depts = [] } = useQuery({ queryKey: ["departments"], queryFn: () => ent("Department").list("name", 100) });
   const [status, setStatus] = useState(""); const [note, setNote] = useState(""); const [text, setText] = useState(""); const [mode, setMode] = useState("message");
   const [ai, setAi] = useState(null); const [busy, setBusy] = useState("");
+  const [releasing, setReleasing] = useState(false); const [reason, setReason] = useState("");
+  // Opening the case counts as having seen the alert (Staff activity and accountability).
+  useEffect(() => { fn("markAlertSeen", { case_id: id }).catch(() => {}); }, [id]);
 
   const run = async (key, work, ok) => {
     setBusy(key);
@@ -32,6 +71,8 @@ export default function CaseView() {
   };
   if (isLoading) return <Loading />;
   if (!c) return <Empty title="Case not found" hint="It may belong to another department." />;
+  const mine = c.assigned_responder && c.assigned_responder === user?.email;
+  const canRelease = !!c.assigned_responder && (mine || admin) && !["resolved", "closed", "failed"].includes(c.status);
   const responders = (staff?.staff || []).filter((s) => ["responder", "admin"].includes(s.role) && !s.suspended && (!c.department_id || s.department_id === c.department_id));
 
   return (
@@ -94,6 +135,23 @@ export default function CaseView() {
                 <Textarea className="mt-2" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note (optional)" />
                 <Button className="mt-2 w-full" disabled={!status || status === c.status || busy === "status"} onClick={() => run("status", async () => { await fn("updateCaseStatus", { case_id: c.id, status, note }); setStatus(""); setNote(""); }, "Status updated")}>Update status</Button>
               </div>
+              {canRelease ? (
+                <div>
+                  <p className="text-sm font-medium mb-1">{mine ? "Give this case back" : "Take this case back from " + (c.assigned_responder_name || "the responder")}</p>
+                  {!releasing ? (<>
+                    <p className="text-xs text-muted-foreground mb-2">It goes straight back to the department for someone else to take. The reason is kept on the case.</p>
+                    <Button variant="outline" className="w-full" onClick={() => setReleasing(true)}>Give back…</Button>
+                  </>) : (<>
+                    <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why? For example: my vehicle broke down on the way" autoFocus />
+                    <div className="flex gap-2 mt-2">
+                      <Button variant="ghost" className="flex-1" onClick={() => { setReleasing(false); setReason(""); }}>Cancel</Button>
+                      <Button variant="destructive" className="flex-1" disabled={reason.trim().length < 10 || busy === "release"}
+                        onClick={() => run("release", async () => { await fn("releaseCase", { case_id: c.id, reason }); setReleasing(false); setReason(""); }, "Case given back to the department")}>Give back</Button>
+                    </div>
+                    {reason.trim().length < 10 ? <p className="text-xs text-muted-foreground mt-1">At least 10 characters.</p> : null}
+                  </>)}
+                </div>
+              ) : null}
               {admin ? (<>
                 <div>
                   <p className="text-sm font-medium mb-2">Assign to</p>
@@ -112,6 +170,8 @@ export default function CaseView() {
               </>) : null}
             </div>
           </Panel>
+
+          {admin && c.report_source === "panic_alert" ? <WhoWasAlerted caseId={c.id} /> : null}
 
           <Panel title="Timeline" flush>
             {updates.length === 0 ? <Empty title="No activity yet" /> : (

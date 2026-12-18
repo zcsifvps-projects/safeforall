@@ -16,6 +16,8 @@ export default function StaffCase() {
     try { setC(await api("GET", `/entities/Case/${id}`)); setMsgs((await entity("Message").filter({ case_id: id }, "-created_date", 100)).reverse()); } catch (e) { setErr(e.message); }
   }, [id]);
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
+  // Opening the case counts as having seen the alert (accountability for emergencies).
+  useEffect(() => { api("POST", "/functions/markAlertSeen", { case_id: id }).catch(() => {}); }, [id]);
 
   const setStatus = async (status) => { try { await api("POST", "/functions/updateCaseStatus", { case_id: id, status }); load(); } catch (e) { Alert.alert("Could not update", e.message); } };
   const takeIt = async () => { try { await entity("Case").update(id, { assigned_responder: user.email, assigned_responder_name: user.full_name || user.email }); load(); } catch (e) { Alert.alert("Could not assign", e.message); } };

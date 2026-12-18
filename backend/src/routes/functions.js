@@ -17,6 +17,7 @@ import { revokeAllSessions } from "../lib/sessions.js";
 import { sendEmail, codeEmail, isPlaceholderEmail } from "../lib/email.js";
 import { tellApprovalsInbox, smsDecision } from "../lib/staffNotices.js";
 import { ownedUploadUrl } from "./integrations.js";
+import { markClaimed, reopenedClaim, isEmergency } from "../lib/accountability.js";
 
 const clip = (v, n) => (v === null || v === undefined || v === "" ? null : String(v).slice(0, n));
 // Phone codes are stored as a hash, never as the code itself.
@@ -162,6 +163,7 @@ router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
         title: "PANIC ALERT",
         body: `${newCase.case_id}${mapsLink ? " — " + mapsLink : " — location pending"}`,
         type: "panic_alert", relatedCaseId: newCase.id, departmentId: newCase.department_id, urgent: true,
+        track: { case: newCase, level: 0 },
       }),
       Promise.all([...unitNumbers].map((phone) => sendSms(phone, unitMessage))),
       Promise.all(contacts.map((contact) => sendSms(contact.phone,
@@ -296,6 +298,7 @@ router.post("/acknowledgeAlert", requireAuth, requireRole("super_admin", "admin"
       await audit(req, "acknowledge_alert", "PanicAlert", alert.id, { related_case_id: alert.linked_case_id }, tx);
       return tx.panicAlert.findUnique({ where: { id: alert.id } });
     });
+    if (out?.linked_case_id) await markClaimed(out.linked_case_id, req.user.id);
     res.json({ success: true, alert: out });
   } catch (e) { send(res, next, e); }
 });
@@ -499,7 +502,7 @@ router.post("/adminSetSuspended", requireAuth, requireRole("super_admin", "admin
         await tx.deviceToken.deleteMany({ where: { user_email: target.email } });
         const open = await tx.case.findMany({ where: { assigned_responder: target.email, status: { notIn: ["resolved", "closed", "failed"] } }, select: { id: true, status: true } });
         if (open.length) {
-          await tx.case.updateMany({ where: { id: { in: open.map((c) => c.id) } }, data: { assigned_responder: null, assigned_responder_name: null, status: "received" } });
+          await tx.case.updateMany({ where: { id: { in: open.map((c) => c.id) } }, data: { assigned_responder: null, assigned_responder_name: null, status: "received", ...reopenedClaim() } });
           await tx.caseUpdate.createMany({ data: open.map((c) => ({ case_id: c.id, update_type: "assignment", old_value: target.email, new_value: null, note: "Returned to the queue because the responder was suspended.", updated_by_name: req.user.full_name || req.user.email, created_by: req.user.email })) });
           n = open.length;
         }
@@ -605,8 +608,9 @@ router.post("/adminAssignCase", requireAuth, requireRole("super_admin", "admin")
       // createMany: the admin may create this notification but not read it back (it belongs to the responder).
       await tx.notification.createMany({ data: [{ recipient_email: responder.email, title: "Case assigned to you", body: `${c.case_id || c.id} was assigned to you.`, type: "assignment", related_case_id: c.id, created_by: "system" }] });
       await audit(req, "assign_case", "Case", c.id, { related_case_id: c.id, previous_value: { assigned_responder: c.assigned_responder }, new_value: { assigned_responder: responder.email } }, tx);
-      return { email: responder.email, ref: c.case_id || c.id, id: c.id };
+      return { email: responder.email, ref: c.case_id || c.id, id: c.id, responderId: responder.id };
     });
+    await markClaimed(notice.id, notice.responderId);
     await pushToEmails([notice.email], { title: "Case assigned to you", body: `${notice.ref}`, data: { type: "assignment", case_id: notice.id }, urgent: true });
     res.json({ success: true });
   } catch (e) { send(res, next, e); }
@@ -625,14 +629,18 @@ router.post("/adminTransferCase", requireAuth, requireRole("super_admin", "admin
       if (c.department_id === to.id) throw fail(400, "The case is already in that department");
       const r = await tx.case.updateMany({
         where: { id: c.id, department_id: c.department_id },
-        data: { department_id: to.id, assigned_responder: null, assigned_responder_name: null, status: ["resolved", "closed"].includes(c.status) ? c.status : "received" },
+        data: { department_id: to.id, assigned_responder: null, assigned_responder_name: null, status: ["resolved", "closed"].includes(c.status) ? c.status : "received", ...reopenedClaim() },
       });
       if (r.count === 0) throw fail(409, "Someone else just changed this case. Refresh and try again.");
       await tx.caseUpdate.create({ data: { case_id: c.id, update_type: "transfer", old_value: c.department_id, new_value: to.id, note: req.body?.note || `Transferred to ${to.name}`, updated_by_name: req.user.full_name || req.user.email, created_by: req.user.email } });
       await audit(req, "transfer_case", "Case", c.id, { related_case_id: c.id, previous_value: { department_id: c.department_id }, new_value: { department_id: to.id } }, tx);
-      return { ref: c.case_id || c.id, id: c.id, dept: to };
+      return { ref: c.case_id || c.id, id: c.id, dept: to, emergency: isEmergency(c), round: (c.claim_round ?? 0) + 1 };
     }));
-    await alertStaff({ departmentId: moved.dept.id, title: "Case transferred to your department", body: `${moved.ref} was transferred to ${moved.dept.name}.`, type: "case_update", relatedCaseId: moved.id, urgent: true });
+    // An emergency moved to another department starts a new claiming round there.
+    await alertStaff({
+      departmentId: moved.dept.id, title: "Case transferred to your department", body: `${moved.ref} was transferred to ${moved.dept.name}.`, type: "case_update", relatedCaseId: moved.id, urgent: true,
+      track: moved.emergency ? { case: { id: moved.id, claim_round: moved.round }, level: 0 } : null,
+    });
     res.json({ success: true });
   } catch (e) { send(res, next, e); }
 });

@@ -1,4 +1,5 @@
 import { prisma, asSystem } from "../db.js";
+import { recordRecipients } from "./accountability.js";
 import { sendSms } from "./sms.js";
 import { pushToEmails } from "./push.js";
 
@@ -9,13 +10,16 @@ export function alertStaff(opts) {
   return asSystem(() => alertStaffNow(opts));
 }
 
-async function alertStaffNow({ title, body, type, relatedCaseId, departmentId = null, urgent = false, sms = false }) {
+// roles narrows who is alerted (default: all staff). track = { case, level } records each person
+// alerted for an emergency case, for accountability (lib/accountability.js).
+async function alertStaffNow({ title, body, type, relatedCaseId, departmentId = null, urgent = false, sms = false, roles = null, track = null }) {
   const staff = await prisma.user.findMany({
     where: {
-      role: { in: ["super_admin", "admin", "responder"] }, deleted_at: null, suspended: false,
+      role: { in: roles || ["super_admin", "admin", "responder"] }, deleted_at: null, suspended: false,
       ...(departmentId ? { OR: [{ department_id: departmentId }, { department_id: null }, { role: "super_admin" }] } : {}),
     },
   });
+  if (track) await recordRecipients(track.case, staff, track.level).catch((e) => console.error(`[accountability] recipients not recorded: ${e.message}`));
   await Promise.all(staff.map((s) =>
     prisma.notification.create({ data: { recipient_email: s.email, title, body, type, related_case_id: relatedCaseId || null, created_by: "system" } }).catch(() => {}),
   ));
