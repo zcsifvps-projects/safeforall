@@ -152,11 +152,17 @@ router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
 });
 
 // POST /functions/submitReport
+// Report types the server accepts. The apps no longer offer "economic_abuse", but phones still
+// running an older version may send it, and a survivor's report must never be lost over a label.
+const REPORT_TYPES = new Set(["physical_violence", "sexual_violence", "sexual_harassment", "emotional_abuse", "online_abuse",
+  "stalking", "trafficking", "forced_marriage", "child_abuse", "other", "economic_abuse"]);
+
 router.post("/submitReport", requireAuth, async (req, res, next) => {
   try {
     if (!rateLimit(`report:${req.user.email}`, 10, 60 * 60 * 1000).ok) return res.status(429).json({ error: "Too many reports. Please wait." });
     const b = req.body || {};
     if (!b.incident_type || !b.description) return res.status(400).json({ error: "incident_type and description are required" });
+    if (!REPORT_TYPES.has(b.incident_type)) return res.status(400).json({ error: "Please choose what kind of incident this is." });
     const { lat, lng } = coords(b.location_lat, b.location_lng);
     const anon = !!b.is_anonymous;
 

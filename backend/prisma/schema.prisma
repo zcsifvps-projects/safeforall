@@ -38,8 +38,9 @@ enum Specialization {
 enum IncidentType {
   physical_violence
   sexual_violence
+  sexual_harassment
   emotional_abuse
-  economic_abuse
+  economic_abuse // no longer offered; kept only so older cases still load
   stalking
   trafficking
   forced_marriage

@@ -10,12 +10,13 @@ Before reconnecting this flow, verify incoming provider signatures, handle dupli
 const INCIDENT_OPTIONS = [
   { key: "1", value: "physical_violence", label: "Physical violence" },
   { key: "2", value: "sexual_violence", label: "Sexual violence" },
-  { key: "3", value: "emotional_abuse", label: "Emotional abuse" },
-  { key: "4", value: "economic_abuse", label: "Economic abuse" },
-  { key: "5", value: "stalking", label: "Stalking" },
-  { key: "6", value: "trafficking", label: "Trafficking" },
-  { key: "7", value: "forced_marriage", label: "Forced marriage" },
-  { key: "8", value: "other", label: "Other" },
+  { key: "3", value: "sexual_harassment", label: "Sexual harassment" },
+  { key: "4", value: "emotional_abuse", label: "Emotional abuse" },
+  { key: "5", value: "online_abuse", label: "Online abuse" },
+  { key: "6", value: "stalking", label: "Stalking" },
+  { key: "7", value: "trafficking", label: "Trafficking" },
+  { key: "8", value: "forced_marriage", label: "Forced marriage" },
+  { key: "9", value: "other", label: "Other" },
 ];
 
 function maskPhone(phone) {
@@ -55,7 +56,7 @@ Reply *HELP* anytime to restart, or *STOP* to end.
 What kind of incident would you like to report?
 ${INCIDENT_OPTIONS.map((o) => `${o.key}. ${o.label}`).join("\n")}
 
-Reply with the number (1-8).`;
+Reply with the number (1-9).`;
 
 function nextPrompt(step) {
   switch (step) {

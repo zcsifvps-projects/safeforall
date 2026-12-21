@@ -49,6 +49,7 @@ test("access control holds for every role", { skip: !dbReady && "set TEST_DATABA
   // ---------- data ----------
   const vsu = await prisma.department.create({ data: { code: `VSU${tag}`, name: "VSU test", handles: [] } });
   const child = await prisma.department.create({ data: { code: `CH${tag}`, name: "Child test", handles: [] } });
+  const cyber = await prisma.department.create({ data: { code: `CY${tag}`, name: "Cyber test", handles: ["online_abuse"] } });
   const user = (name, data) => prisma.user.create({ data: { email: mail(name), email_verified: true, ...data } });
   const U = {
     super: await user("super", { role: "super_admin" }),
@@ -85,7 +86,7 @@ test("access control holds for every role", { skip: !dbReady && "set TEST_DATABA
     await prisma.auditLog.deleteMany({ where: { actor_email: { in: emails } } }).catch(() => {});
     await prisma.case.deleteMany({ where: { OR: [{ id: { in: caseIds } }, { created_by: { in: emails } }] } });
     await prisma.user.deleteMany({ where: { email: { in: emails } } });
-    await prisma.department.deleteMany({ where: { id: { in: [vsu.id, child.id] } } });
+    await prisma.department.deleteMany({ where: { id: { in: [vsu.id, child.id, cyber.id] } } });
     await prisma.$disconnect();
   });
 
@@ -199,6 +200,17 @@ test("access control holds for every role", { skip: !dbReady && "set TEST_DATABA
     assert.equal(r.status, 200);
     const saved = await prisma.case.findUnique({ where: { id: r.json.case_id } });
     assert.deepEqual(saved.attachments, [`/uploads/${mine}`]);
+  });
+
+  await t.test("survivors can report sexual harassment and online abuse; online abuse goes to the cyber unit", async () => {
+    let r = await call(U.alice, "POST", "/functions/submitReport", { incident_type: "online_abuse", description: "threats on WhatsApp" });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal((await prisma.case.findUnique({ where: { id: r.json.case_id } })).department_id, cyber.id);
+    r = await call(U.alice, "POST", "/functions/submitReport", { incident_type: "sexual_harassment", description: "at work" });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal((await prisma.case.findUnique({ where: { id: r.json.case_id } })).incident_type, "sexual_harassment");
+    r = await call(U.alice, "POST", "/functions/submitReport", { incident_type: "made_up_type", description: "x" });
+    assert.equal(r.status, 400, "an unknown type is refused clearly, not with a server error");
   });
 
   await t.test("filters ignore operators and injection attempts", async () => {
