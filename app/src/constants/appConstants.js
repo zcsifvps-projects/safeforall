@@ -17,11 +17,14 @@ export const CLOSED_CASE_STATUSES = ["resolved", "closed"];
 
 export const RISK_LEVELS = ["low", "medium", "high", "critical"];
 
+// The types a survivor can choose when reporting. "economic_abuse" is no longer offered;
+// older cases that have it still show their label.
 export const INCIDENT_TYPES = [
   "physical_violence",
   "sexual_violence",
+  "sexual_harassment",
   "emotional_abuse",
-  "economic_abuse",
+  "online_abuse",
   "stalking",
   "trafficking",
   "forced_marriage",

@@ -8,7 +8,7 @@ import { enqueue } from "../src/offlineQueue";
 import { Screen, P, Input, Btn, Chips, Err, Group, Row } from "../src/ui";
 import { C } from "../src/theme";
 
-const TYPES = ["physical_violence", "sexual_violence", "emotional_abuse", "economic_abuse", "stalking", "trafficking", "forced_marriage", "other"];
+const TYPES = ["physical_violence", "sexual_violence", "sexual_harassment", "emotional_abuse", "online_abuse", "stalking", "trafficking", "forced_marriage", "other"];
 
 export default function Report() {
   const router = useRouter();

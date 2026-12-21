@@ -20,7 +20,7 @@ export const STATUS = {
 export const RISK = { low: ["Low", "bg-emerald-500"], medium: ["Medium", "bg-amber-500"], high: ["High", "bg-orange-500"], critical: ["Critical", "bg-red-500"] };
 export const OPEN = ["received", "reported", "dispatched", "assigned", "acknowledged", "in_progress", "escalated"];
 export const TYPE_LABEL = {
-  physical_violence: "Physical violence", sexual_violence: "Sexual violence", emotional_abuse: "Emotional abuse", economic_abuse: "Economic abuse",
+  physical_violence: "Physical violence", sexual_violence: "Sexual violence", sexual_harassment: "Sexual harassment", emotional_abuse: "Emotional abuse", economic_abuse: "Economic abuse",
   stalking: "Stalking", trafficking: "Trafficking", forced_marriage: "Forced marriage", other: "Other / panic alert", online_abuse: "Online abuse", child_abuse: "Child abuse",
 };
 

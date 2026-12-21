@@ -546,7 +546,7 @@ const PAGE_HTML = String.raw`
       <div class="panel">
         <h3>Every form of gender-based violence</h3>
         <p>Report any of these, and every case is handled with care.</p>
-        <div class="chips"><span>Physical violence</span><span>Sexual violence</span><span>Emotional abuse</span><span>Economic abuse</span><span>Stalking</span><span>Trafficking</span><span>Forced marriage</span><span>Other</span></div>
+        <div class="chips"><span>Physical violence</span><span>Sexual violence</span><span>Sexual harassment</span><span>Emotional abuse</span><span>Online abuse</span><span>Stalking</span><span>Trafficking</span><span>Forced marriage</span><span>Other</span></div>
       </div>
       <div class="panel">
         <h3>In your language</h3>

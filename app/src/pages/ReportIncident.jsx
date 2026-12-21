@@ -141,7 +141,7 @@ export default function ReportIncident() {
         location_lng: latestLocation.location_lng ?? form.location_lng,
         location_captured_at: latestLocation.location_captured_at ?? form.location_captured_at,
         location_description: form.location_description,
-        attachments: [...form.attachments, ...(form.incident_type === "tfgbv" ? form.screenshots.map((s) => s.url) : [])],
+        attachments: [...form.attachments, ...(form.incident_type === "online_abuse" ? form.screenshots.map((s) => s.url) : [])],
         channel: "app",
       });
 
@@ -245,10 +245,10 @@ export default function ReportIncident() {
                   />
                 </div>
 
-                {form.incident_type === "tfgbv" && (
+                {form.incident_type === "online_abuse" && (
                   <TfgbvScreenshotUpload items={form.screenshots} onChange={(screenshots) => setForm((f) => ({ ...f, screenshots }))} />
                 )}
-                <div className={`bg-card border border-border rounded-xl p-4 space-y-4 ${form.incident_type === "tfgbv" ? "hidden" : ""}`}>
+                <div className={`bg-card border border-border rounded-xl p-4 space-y-4 ${form.incident_type === "online_abuse" ? "hidden" : ""}`}>
                   <h3 className="font-semibold text-sm">Evidence / Attachments</h3>
                   <label className="flex items-center gap-2 cursor-pointer border-2 border-dashed border-border rounded-lg p-4 hover:border-primary/50 transition-colors">
                     <Upload className="w-5 h-5 text-muted-foreground" />
