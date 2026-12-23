@@ -21,6 +21,7 @@ import SettingsHelp from "../components/settings/SettingsHelp";
 import SettingsLegal from "../components/settings/SettingsLegal";
 
 import { getThemeMode, setThemeMode } from "@/lib/theme";
+import { DEVELOPER } from "@/lib/credits";
 
 export default function SettingsPage() {
   const [mode, setMode] = useState(getThemeMode);
@@ -328,6 +329,10 @@ export default function SettingsPage() {
             <SettingsLegal />
           </div>
         </SettingsSection>
+
+        <p className="text-center text-xs text-muted-foreground pt-2 pb-28">
+          BEKA was developed by <a href={DEVELOPER.url} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">{DEVELOPER.name} ({DEVELOPER.short})</a>
+        </p>
       </motion.div>
 
       <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>

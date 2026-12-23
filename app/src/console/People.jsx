@@ -13,9 +13,29 @@ import { useAuth } from "@/lib/AuthContext";
 import { ent, fn, errText, roleLabel, isSuperRole, hasRealEmail, contactLine, when } from "./lib";
 import { PageHeader, Panel, Dot, Empty, Loading } from "./ui";
 
+// The station someone typed when registering, matched to the list if it clearly names one.
+const guessStation = (stations, typed) => {
+  const t = (typed || "").toLowerCase().replace(/police|station|post/g, "").trim();
+  if (t.length < 3) return "";
+  const hits = stations.filter((s) => s.is_active && s.name.toLowerCase().includes(t));
+  return hits.length === 1 ? hits[0].id : "";
+};
+function StationSelect({ stations, value, onChange }) {
+  const active = stations.filter((s) => s.is_active);
+  return (
+    <Select value={value || "__none__"} onValueChange={(v) => onChange(v === "__none__" ? "" : v)}>
+      <SelectTrigger aria-label="Police station"><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="__none__">{active.length ? "No station" : "No stations added yet"}</SelectItem>
+        {active.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+}
+
 // Staff who registered themselves with their phone number and verified it. Only a super admin
 // sees this, and nobody on it can sign in until approved here.
-function WaitingForApproval({ depts }) {
+function WaitingForApproval({ depts, stations }) {
   const qc = useQueryClient(); const { toast } = useToast();
   const { data, isLoading } = useQuery({ queryKey: ["staff-requests"], queryFn: () => fn("adminListStaffRequests", {}), refetchInterval: 60000 });
   const [review, setReview] = useState(null); const [busy, setBusy] = useState(false);
@@ -24,7 +44,7 @@ function WaitingForApproval({ depts }) {
     if (decision === "reject" && !window.confirm(`Decline ${review.full_name}'s registration? They will get an SMS and can't sign in.`)) return;
     setBusy(true);
     try {
-      const r = await fn("adminReviewStaffRequest", { user_id: review.id, decision, role: review.role, department_id: review.department_id, note: review.note });
+      const r = await fn("adminReviewStaffRequest", { user_id: review.id, decision, role: review.role, department_id: review.department_id, station_id: review.station_id || null, note: review.note });
       toast({ title: decision === "approve" ? `${review.full_name} approved` : "Registration declined", description: r.sms_sent ? "They were told by SMS." : "The SMS could not be sent, so tell them yourself." });
       setReview(null);
       qc.invalidateQueries({ queryKey: ["staff-requests"] }); qc.invalidateQueries({ queryKey: ["staff"] });
@@ -45,7 +65,7 @@ function WaitingForApproval({ depts }) {
                 <TableCell className="hidden md:table-cell text-muted-foreground">{r.requested_station || "—"}</TableCell>
                 <TableCell className="hidden sm:table-cell">{roleLabel(r.requested_role)}</TableCell>
                 <TableCell className="hidden lg:table-cell text-muted-foreground">{when(r.created_date)}</TableCell>
-                <TableCell className="text-right"><Button size="sm" variant="outline" onClick={() => setReview({ ...r, role: r.requested_role || "responder", department_id: "", note: "" })}><UserCheck className="h-4 w-4 mr-1.5" />Review</Button></TableCell>
+                <TableCell className="text-right"><Button size="sm" variant="outline" onClick={() => setReview({ ...r, role: r.requested_role || "responder", department_id: "", station_id: guessStation(stations, r.requested_station), note: "" })}><UserCheck className="h-4 w-4 mr-1.5" />Review</Button></TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -68,6 +88,9 @@ function WaitingForApproval({ depts }) {
             <div><Label>Department</Label>
               <Select value={review.department_id} onValueChange={(v) => setReview({ ...review, department_id: v })}><SelectTrigger><SelectValue placeholder="Choose a department" /></SelectTrigger>
                 <SelectContent>{depts.filter((d) => d.is_active).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent></Select></div>
+            <div><Label>Police station</Label>
+              <StationSelect stations={stations} value={review.station_id} onChange={(v) => setReview({ ...review, station_id: v })} />
+              <p className="text-xs text-muted-foreground mt-1">Emergencies near this station reach this person first. {review.requested_station ? `They wrote "${review.requested_station}".` : ""}</p></div>
             <div><Label>Note (optional, kept in the audit log)</Label><Input value={review.note} maxLength={300} onChange={(e) => setReview({ ...review, note: e.target.value })} placeholder="For example, confirmed with the station commander" /></div>
           </div>) : null}
           <DialogFooter className="gap-2 sm:gap-0">
@@ -84,6 +107,10 @@ export default function People() {
   const { user } = useAuth(); const qc = useQueryClient(); const { toast } = useToast(); const sup = isSuperRole(user);
   const { data, isLoading } = useQuery({ queryKey: ["staff"], queryFn: () => fn("adminListStaff", {}) });
   const { data: depts = [] } = useQuery({ queryKey: ["departments"], queryFn: () => ent("Department").list("name", 100) });
+  const { data: st } = useQuery({ queryKey: ["stations"], queryFn: () => fn("listStations", {}) });
+  const stations = st?.stations || [];
+  const sname = (id) => stations.find((x) => x.id === id)?.name;
+  const [stationFor, setStationFor] = useState(null);
   const staff = data?.staff || [];
   const dname = (id) => depts.find((d) => d.id === id)?.name || "No department";
   const [open, setOpen] = useState(false); const [edit, setEdit] = useState(null); const [busy, setBusy] = useState(false);
@@ -104,17 +131,18 @@ export default function People() {
     <>
       <PageHeader title="People" description={sup ? "Create administrators for each department, and manage everyone on the platform." : "Add and manage the responders in your department."}
         actions={<Button onClick={() => setOpen(true)}><Plus className="h-4 w-4 mr-1.5" />Add person</Button>} />
-      {sup ? <WaitingForApproval depts={depts} /> : null}
+      {sup ? <WaitingForApproval depts={depts} stations={stations} /> : null}
       <Panel flush>
         {isLoading ? <Loading /> : staff.length === 0 ? <Empty title="No one here yet" hint="Add a responder to start." /> : (
           <Table>
-            <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Role</TableHead><TableHead className="hidden md:table-cell">Department</TableHead><TableHead>Status</TableHead><TableHead className="text-right hidden sm:table-cell">Open cases</TableHead><TableHead className="w-10" /></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Role</TableHead><TableHead className="hidden md:table-cell">Department</TableHead><TableHead className="hidden lg:table-cell">Station</TableHead><TableHead>Status</TableHead><TableHead className="text-right hidden sm:table-cell">Open cases</TableHead><TableHead className="w-10" /></TableRow></TableHeader>
             <TableBody>
               {staff.map((s) => (
                 <TableRow key={s.id}>
                   <TableCell><p className="font-medium">{s.full_name || "—"}</p><p className="text-xs text-muted-foreground">{contactLine(s)}</p></TableCell>
                   <TableCell>{roleLabel(s.role)}</TableCell>
                   <TableCell className="hidden md:table-cell text-muted-foreground">{s.role === "super_admin" ? "All departments" : dname(s.department_id)}</TableCell>
+                  <TableCell className="hidden lg:table-cell text-muted-foreground">{s.role === "super_admin" ? "—" : sname(s.station_id) || "Not set"}</TableCell>
                   <TableCell>{s.suspended ? <Dot color="bg-zinc-400" label="Suspended" /> : <Dot color="bg-emerald-500" label="Active" />}</TableCell>
                   <TableCell className="text-right tabular-nums hidden sm:table-cell">{s.open_cases}</TableCell>
                   <TableCell>
@@ -123,6 +151,7 @@ export default function People() {
                         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${s.full_name || s.email}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => setEdit({ ...s })}>Edit details</DropdownMenuItem>
+                          {s.role !== "super_admin" ? <DropdownMenuItem onClick={() => setStationFor({ id: s.id, name: s.full_name || s.email, station_id: s.station_id || "" })}>Set police station</DropdownMenuItem> : null}
                           {hasRealEmail(s) ? <DropdownMenuItem onClick={() => act(() => fn("adminResendInvite", { user_id: s.id }), (r) => (r.invite_sent ? "Invitation sent again" : "Invitation could not be emailed. Check Brevo configuration."))}>Resend invite</DropdownMenuItem> : null}
                           <DropdownMenuItem className={s.suspended ? "" : "text-red-600"} onClick={() => {
                             if (!s.suspended && !window.confirm(`Suspend ${s.full_name || s.email}? They will be signed out and their open cases return to the queue.`)) return;
@@ -138,6 +167,17 @@ export default function People() {
           </Table>
         )}
       </Panel>
+
+      <Dialog open={!!stationFor} onOpenChange={(o) => !o && setStationFor(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Police station</DialogTitle><DialogDescription>Emergencies near {stationFor?.name}'s station reach them first. Changes are recorded in the audit log.</DialogDescription></DialogHeader>
+          {stationFor ? <StationSelect stations={stations} value={stationFor.station_id} onChange={(v) => setStationFor({ ...stationFor, station_id: v })} /> : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setStationFor(null)}>Cancel</Button>
+            <Button disabled={busy} onClick={async () => { if (await act(() => fn("setStaffStation", { user_id: stationFor.id, station_id: stationFor.station_id || null }), () => "Station saved")) setStationFor(null); }}>Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

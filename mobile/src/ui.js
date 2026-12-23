@@ -39,14 +39,30 @@ function FormScroll({ children, ...props }) {
   }}>{children}</ScrollView>;
 }
 
+// Screens where neither quick exit nor the triple tap applies: staff pages, sign-in, and the disguise itself.
+const NO_QUICK_EXIT = ["staff", "staff-case", "decoy", "login", "register", "verify", "forgot"];
+
+// "Quick exit" pill: jumps straight to the disguise (a plain weather screen).
+export function QuickExit() {
+  const router = useRouter();
+  return (
+    <Pressable onPress={() => router.replace("/decoy")} accessibilityLabel="Quick exit" hitSlop={8} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: C.mutedBg, opacity: pressed ? 0.6 : 1 })}>
+      <X size={14} color={C.muted} /><Text style={{ color: C.muted, fontSize: 14, fontWeight: "600" }}>Quick exit</Text>
+    </Pressable>
+  );
+}
+
+// Every survivor screen gets the Quick exit pill at the top right and the triple tap on empty space.
 export function Screen({ title, subtitle, back, right, children, scroll = true, pad = true, bg, onRefresh, refreshing = false, scrollEnabled = true }) {
   const ins = useSafeAreaInsets(); const router = useRouter(); const tab = useContext(TabInset);
   const group = useSegments()[0];
+  const exitOn = !NO_QUICK_EXIT.includes(group);
+  if (exitOn && !right) right = <QuickExit />;
   const taps = useRef([]);
   const start = useRef(null);
   // Child controls get first refusal. A scroll terminates the gesture.
   const blankTaps = {
-    onStartShouldSetResponder: e => !["staff", "staff-case", "decoy", "login", "register", "verify", "forgot"].includes(group) && e.nativeEvent.touches.length === 1,
+    onStartShouldSetResponder: e => exitOn && e.nativeEvent.touches.length === 1,
     onResponderGrant: e => { start.current = { ...e.nativeEvent, at: Date.now() }; },
     onResponderTerminate: () => { taps.current = []; start.current = null; },
     onResponderRelease: e => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ResourceService } from "@/services/ResourceService";
+import NearestPolice from "@/components/NearestPolice";
 import { ChevronRight, ShieldAlert, HeartHandshake, Home, MessageCircle, LifeBuoy, Baby, Scale, MapPin, Phone, Search, X, Clock, Globe, SlidersHorizontal, Check } from "lucide-react";
 const CATS = [
   { key: "vsu", label: "Police VSU", Icon: ShieldAlert, color: "#3b82f6", type: "Victim Support Unit" },
@@ -50,6 +51,7 @@ export default function Resources() {
   return <div className="px-5 space-y-4">
     <div><h1 className="text-[32px] font-bold tracking-tight">Resources</h1>
       <p className="text-muted-foreground">Free, trusted help across Zambia</p></div>
+    <NearestPolice />
     <label className="flex gap-3 items-center rounded-[14px] h-[50px] bg-card px-4 focus-within:ring-2">
       <Search size={20} className="text-muted-foreground" />
       <input type="search" placeholder="Search name or district" className="bg-transparent outline-none w-full" value={q} onChange={e => setQ(e.target.value)} />

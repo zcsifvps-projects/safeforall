@@ -38,8 +38,9 @@ enum Specialization {
 enum IncidentType {
   physical_violence
   sexual_violence
+  sexual_harassment
   emotional_abuse
-  economic_abuse
+  economic_abuse // no longer offered; kept only so older cases still load
   stalking
   trafficking
   forced_marriage
@@ -215,6 +216,10 @@ enum WhatsAppStep {
 model User {
   department_id String?
   department    Department? @relation(fields: [department_id], references: [id], onDelete: SetNull)
+  // The police station a staff member works at. Emergencies go first to the nearest station's
+  // on-duty officers (lib/stations.js). Set by administrators, never by the person themselves.
+  station_id    String?
+  station       PoliceStation? @relation(fields: [station_id], references: [id], onDelete: SetNull)
   sessions      AuthSession[]
   id                     String   @id @default(cuid())
   email                  String   @unique
@@ -325,7 +330,7 @@ model Case {
   dispatched_at          String?
   escalation_count       Int      @default(0)
   // Claiming (lib/accountability.js). A case is unclaimed while nobody is assigned. The clock
-  // starts at unclaimed_since (or creation); every 5 minutes unclaimed it escalates one level,
+  // starts at unclaimed_since (or creation); every 10 minutes unclaimed (CLAIM_MINUTES) it escalates one level,
   // up to 3. Releasing a case starts a new round with a fresh clock.
   unclaimed_since        DateTime?
   escalation_level       Int      @default(0)
@@ -334,6 +339,10 @@ model Case {
   // the case in the nearest registered area to its location (lib/areas.js).
   area_id                String?
   area                   Area?    @relation(fields: [area_id], references: [id], onDelete: SetNull)
+  // The station an emergency was sent to first, and how far it was (straight line, km).
+  station_id             String?
+  station                PoliceStation? @relation(fields: [station_id], references: [id], onDelete: SetNull)
+  station_distance_km    Float?
   report_source          ReportSource @default(report)
   channel                Channel  @default(app)
   client_idempotency_key String?  @unique
@@ -362,6 +371,28 @@ model Area {
   cases        Case[]
 
   @@unique([name, district])
+}
+
+// A police station. Found on Google Maps by the super admin (source "google", kept up to date from
+// Google at least every 30 days as Google's terms require), or added by hand (source "manual").
+model PoliceStation {
+  id                  String    @id @default(cuid())
+  name                String
+  google_place_id     String?   @unique
+  lat                 Float
+  lng                 Float
+  address             String?
+  phone               String?
+  district            String?
+  province            Province?
+  is_active           Boolean   @default(true)
+  source              String    @default("manual")
+  google_refreshed_at DateTime?
+  created_date        DateTime  @default(now())
+  updated_date        DateTime  @updatedAt
+  created_by          String?
+  staff               User[]
+  cases               Case[]
 }
 
 model CaseUpdate {

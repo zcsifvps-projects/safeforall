@@ -7,6 +7,7 @@ import { alertStaff } from "../lib/dispatch.js";
 import { pushToEmails } from "../lib/push.js";
 import { survivorChat, caseAssist, autoTriage, looksLikeEmergency } from "../lib/aiFeatures.js";
 import { aiConfigured } from "../lib/ai.js";
+import { routeEmergency } from "../lib/routing.js";
 import { runEscalationOnce } from "../lib/escalation.js";
 import { audit } from "../lib/audit.js";
 import { isAdmin, isStaff } from "../policies.js";
@@ -159,12 +160,9 @@ router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
     const locationText = mapsLink || LOCATION_PENDING;
     const unitMessage = `BEKA ALERT [CRITICAL]\nCase: ${newCase.case_id}\n${locationText}\nOpen app to respond immediately.`;
     const [staffResult, unitResults, smsResults] = await Promise.all([
-      alertStaff({
-        title: "PANIC ALERT",
-        body: `${newCase.case_id}${mapsLink ? " — " + mapsLink : " — location pending"}`,
-        type: "panic_alert", relatedCaseId: newCase.id, departmentId: newCase.department_id, urgent: true,
-        track: { case: newCase, level: 0 },
-      }),
+      // The nearest police station first, if one has an officer on duty; otherwise the department.
+      // routeEmergency keeps the claim-deadline tracking either way.
+      routeEmergency(newCase, { title: "PANIC ALERT", body: `${newCase.case_id}${mapsLink ? " — " + mapsLink : " — location pending"}` }),
       Promise.all([...unitNumbers].map((phone) => sendSms(phone, unitMessage))),
       Promise.all(contacts.map((contact) => sendSms(contact.phone,
         `EMERGENCY ALERT: A BEKA user needs urgent help. Location: ${contact.notify_location ? locationText : "Location unavailable"}. This alert was sent via the BEKA Emergency App.`,
@@ -180,6 +178,7 @@ router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
     });
     res.json({
       success: true, case_id: newCase.id, case_ref: newCase.case_id, alert_id: panicAlert.id,
+      station: staffResult.station ? { name: staffResult.station.name, distance_km: staffResult.station.distance_km } : null,
       contacts_total: contacts.length, contacts_notified: contactsNotified, staff_notified: staffNotified,
       delivery: { channels_failed: staffNotified + contactsNotified === 0 },
     });
@@ -187,11 +186,17 @@ router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
 });
 
 // POST /functions/submitReport
+// Report types the server accepts. The apps no longer offer "economic_abuse", but phones still
+// running an older version may send it, and a survivor's report must never be lost over a label.
+const REPORT_TYPES = new Set(["physical_violence", "sexual_violence", "sexual_harassment", "emotional_abuse", "online_abuse",
+  "stalking", "trafficking", "forced_marriage", "child_abuse", "other", "economic_abuse"]);
+
 router.post("/submitReport", requireAuth, async (req, res, next) => {
   try {
     if (!rateLimit(`report:${req.user.email}`, 10, 60 * 60 * 1000).ok) return res.status(429).json({ error: "Too many reports. Please wait." });
     const b = req.body || {};
     if (!b.incident_type || !b.description) return res.status(400).json({ error: "incident_type and description are required" });
+    if (!REPORT_TYPES.has(b.incident_type)) return res.status(400).json({ error: "Please choose what kind of incident this is." });
     const { lat, lng } = coords(b.location_lat, b.location_lng);
     const anon = !!b.is_anonymous;
 
@@ -404,7 +409,7 @@ router.post("/testSMS", requireAuth, requireRole("super_admin", "admin"), async 
 // Administrator functions
 // ---------------------------------------------------------------------------
 
-const STAFF_FIELDS = { id: true, email: true, full_name: true, phone: true, login_phone: true, staff_status: true, requested_station: true, role: true, department_id: true, suspended: true, is_available: true, created_date: true };
+const STAFF_FIELDS = { id: true, email: true, full_name: true, phone: true, login_phone: true, staff_status: true, requested_station: true, station_id: true, role: true, department_id: true, suspended: true, is_available: true, created_date: true };
 const STAFF_ROLES_LIST = ["responder", "admin", "super_admin"];
 
 async function issueSetupCode(tx, email) {
@@ -558,26 +563,29 @@ router.post("/adminReviewStaffRequest", requireAuth, requireRole("super_admin"),
     const departmentId = approve ? String(req.body?.department_id || "") : "";
     if (approve && !canManageRole(req.user, role)) throw fail(403, "You can't give that role");
     if (approve && !departmentId) throw fail(400, "Choose the department this person will work in");
+    const stationId = approve && req.body?.station_id ? String(req.body.station_id) : null;
 
     const { target, department } = await prisma.$transaction(async (tx) => {
       const target = await tx.user.findUnique({ where: { id: String(req.body?.user_id || "") } });
       if (!target || target.deleted_at) throw fail(404, "Registration not found");
       const department = approve ? await tx.department.findFirst({ where: { id: departmentId, is_active: true } }) : null;
       if (approve && !department) throw fail(400, "That department doesn't exist or is switched off");
+      if (stationId && !(await tx.policeStation.findFirst({ where: { id: stationId, is_active: true } }))) throw fail(400, "Choose a station from the list");
       const reviewed = { staff_reviewed_by: req.user.email, staff_reviewed_at: new Date(), staff_review_note: note };
       const data = approve
-        ? { ...reviewed, staff_status: "active", role, department_id: departmentId, token_version: { increment: 1 } }
+        ? { ...reviewed, staff_status: "active", role, department_id: departmentId, station_id: stationId, token_version: { increment: 1 } }
         : { ...reviewed, staff_status: "rejected" };
       const changed = await tx.user.updateMany({ where: { id: target.id, staff_status: "pending_approval" }, data });
       if (!changed.count) throw fail(409, "This registration has already been decided, or it isn't waiting for approval.");
       await audit(req, approve ? "approve_staff" : "reject_staff", "User", target.id, {
         previous_value: { staff_status: target.staff_status, role: target.role },
-        new_value: approve ? { staff_status: "active", role, department_id: departmentId, station: target.requested_station } : { staff_status: "rejected", note },
+        new_value: approve ? { staff_status: "active", role, department_id: departmentId, station_id: stationId, station: target.requested_station } : { staff_status: "rejected", note },
       }, tx);
       return { target: { ...target, role: approve ? role : target.role }, department };
     });
-    // A declined registration can't have a session, but make sure nothing survives.
-    if (!approve) await revokeAllSessions(target.id, "staff_rejected");
+    // Either way, any session the account already had ends: after approval the person signs in
+    // again with their staff role and its session limits; a declined registration keeps nothing.
+    await revokeAllSessions(target.id, approve ? "role_changed" : "staff_rejected");
     const sms = await smsDecision(target.login_phone, approve);
     await tellApprovalsInbox(approve ? "approved" : "rejected", target, { by: req.user.full_name || req.user.email, department: department?.name, note });
     res.json({ success: true, status: approve ? "active" : "rejected", sms_sent: !!sms?.ok });

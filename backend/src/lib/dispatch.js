@@ -10,14 +10,17 @@ export function alertStaff(opts) {
   return asSystem(() => alertStaffNow(opts));
 }
 
-// roles narrows who is alerted (default: all staff). track = { case, level } records each person
-// alerted for an emergency case, for accountability (lib/accountability.js).
-async function alertStaffNow({ title, body, type, relatedCaseId, departmentId = null, urgent = false, sms = false, roles = null, track = null }) {
+// roles narrows who is alerted (default: all staff). stationIds alerts only the officers of those
+// police stations (lib/routing.js: the nearest station goes first). track = { case, level } records
+// each person alerted for an emergency case, for accountability (lib/accountability.js).
+async function alertStaffNow({ title, body, type, relatedCaseId, departmentId = null, urgent = false, sms = false, roles = null, stationIds = null, track = null }) {
   const staff = await prisma.user.findMany({
-    where: {
-      role: { in: roles || ["super_admin", "admin", "responder"] }, deleted_at: null, suspended: false,
-      ...(departmentId ? { OR: [{ department_id: departmentId }, { department_id: null }, { role: "super_admin" }] } : {}),
-    },
+    where: stationIds
+      ? { role: { in: roles || ["admin", "responder"] }, deleted_at: null, suspended: false, station_id: { in: stationIds } }
+      : {
+        role: { in: roles || ["super_admin", "admin", "responder"] }, deleted_at: null, suspended: false,
+        ...(departmentId ? { OR: [{ department_id: departmentId }, { department_id: null }, { role: "super_admin" }] } : {}),
+      },
   });
   if (track) await recordRecipients(track.case, staff, track.level).catch((e) => console.error(`[accountability] recipients not recorded: ${e.message}`));
   await Promise.all(staff.map((s) =>

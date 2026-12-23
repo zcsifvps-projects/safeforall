@@ -24,7 +24,7 @@ async function main() {
 
   // Starting departments. A super admin can rename, add or switch them off in the console.
   const departments = [
-    { code: "VSU", name: "Victim Support Unit", description: "Gender-based violence response desk.", handles: ["physical_violence", "sexual_violence", "emotional_abuse", "economic_abuse", "stalking", "trafficking", "forced_marriage", "other"] },
+    { code: "VSU", name: "Victim Support Unit", description: "Gender-based violence response desk.", handles: ["physical_violence", "sexual_violence", "sexual_harassment", "emotional_abuse", "stalking", "trafficking", "forced_marriage", "other"] },
     { code: "CYBER", name: "Cyber Crimes Unit", description: "Online harassment, threats and image-based abuse.", handles: ["online_abuse"] },
     { code: "CHILD", name: "Child Protection Unit", description: "Abuse of, and online harm to, children.", handles: ["child_abuse"] },
   ];

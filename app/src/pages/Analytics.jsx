@@ -11,6 +11,8 @@ const COLORS = ["hsl(255,65%,52%)", "hsl(340,75%,55%)", "hsl(160,60%,42%)", "hsl
 const incidentLabels = {
   physical_violence: "Physical",
   sexual_violence: "Sexual",
+  sexual_harassment: "Harassment",
+  online_abuse: "Online",
   emotional_abuse: "Emotional",
   economic_abuse: "Economic",
   stalking: "Stalking",

@@ -12,6 +12,7 @@ import { Screen, Text, Group, Row, Sheet, Input, Btn, Err, Segmented, Avatar, Se
 import { C, useMode } from "../../src/theme";
 import PhoneInput from "../../src/PhoneInput";
 import { useUpdate, installedVersion } from "../../src/update";
+import { DEVELOPER } from "../../src/credits";
 
 const FAQ = [
   ["What does the HELP button do?", "It sends an emergency alert with your location to responders and to your emergency contacts."],
@@ -86,7 +87,7 @@ export default function SettingsScreen() {
         <View style={{ padding: 12 }}><Segmented options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} value={mode} onChange={setMode} /></View>
       </Group>
 
-      <Group title="Safety">
+      <Group title="Safety" footer="Quick exit: press Quick exit at the top of any page, or tap an empty space three times quickly. BEKA switches to a plain weather screen.">
         <Row icon={MapPin} title={location?.granted ? "Manage location access" : "Enable location"} sub={location?.granted ? "Allowed. Manage background access in phone settings." : location?.canAskAgain === false ? "Open phone settings → BEKA → Location." : "Allow BEKA to include your position in an alert."} onPress={changeLocation} />
         <Row icon={KeyRound} title="App lock" value={lockOn ? "On" : "Off"} onPress={() => setSheet("lock")} />
         <Row icon={Mic} title="Record audio on HELP" sub="20 seconds, saved privately in your vault" right={<Switch value={audio} onValueChange={toggleAudio} trackColor={{ true: C.primary, false: C.border }} thumbColor="#fff" />} />
@@ -106,6 +107,7 @@ export default function SettingsScreen() {
         <Row icon={HelpCircle} title="Help and FAQ" onPress={() => setSheet("help")} />
         <Row icon={FileText} title="Terms and privacy" onPress={() => setSheet("legal")} />
         <Row title="Version" value={installedVersion() || "1.0"} chevron={false} />
+        <Row title="Developed by" sub={DEVELOPER.name} value={DEVELOPER.short} onPress={() => Linking.openURL(DEVELOPER.url).catch(() => {})} />
       </Group>
 
       <Group>

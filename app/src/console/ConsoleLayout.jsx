@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Siren, FolderOpen, Users, Building2, ScrollText, LifeBuoy, ShieldCheck, LogOut, Sun, Moon, Monitor, ChevronsUpDown, Activity as ActivityIcon, BarChart3, Map as MapIcon } from "lucide-react";
+import { LayoutDashboard, Siren, FolderOpen, Users, Building2, ScrollText, LifeBuoy, ShieldCheck, LogOut, Sun, Moon, Monitor, ChevronsUpDown, Activity as ActivityIcon, BarChart3, Map as MapIcon, Landmark } from "lucide-react";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger } from "@/components/ui/sidebar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { getThemeMode, setThemeMode } from "@/lib/theme";
 import { useState } from "react";
 import { ent, isAdminRole, isSuperRole, roleLabel, OPEN } from "./lib";
 import MissedAlerts from "./MissedAlerts";
+import { DEVELOPER } from "@/lib/credits";
 
 // Sidebar groups. Items appear only for roles that may use them; the server enforces the same rules.
 const NAV = [
@@ -23,6 +24,7 @@ const NAV = [
   { label: "Manage", show: isAdminRole, items: [
     { to: "/console/analytics", icon: BarChart3, text: "Analytics" },
     { to: "/console/people", icon: Users, text: "People" },
+    { to: "/console/stations", icon: Landmark, text: "Police stations" },
     { to: "/console/activity", icon: ActivityIcon, text: "Staff activity" },
     { to: "/console/resources", icon: LifeBuoy, text: "Resources" },
   ] },
@@ -136,6 +138,7 @@ export default function ConsoleLayout() {
               <DropdownMenuItem onClick={() => logout()}><LogOut className="h-4 w-4 mr-2" />Sign out</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <p className="px-2 pb-1 text-[11px] leading-tight text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden">Developed by <a href={DEVELOPER.url} target="_blank" rel="noopener noreferrer" className="hover:underline" title={DEVELOPER.name}>{DEVELOPER.short}</a></p>
         </SidebarFooter>
         <SidebarRail />
       </Sidebar>

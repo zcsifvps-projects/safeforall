@@ -15,6 +15,8 @@ const errOf = (e) => e?.data?.message || e?.message || "Something went wrong. Pl
 const codeOf = (e) => e?.data?.code;
 const digits = (v) => String(v).replace(/\D/g, "").slice(0, 6);
 
+import { DEVELOPER } from "@/lib/credits";
+
 function Shell({ title, subtitle, children, footer }) {
   useEffect(() => {
     document.documentElement.classList.add("console");
@@ -33,6 +35,7 @@ function Shell({ title, subtitle, children, footer }) {
           <div className="mt-5">{children}</div>
         </div>
         {footer ? <div className="mt-4 text-sm text-center text-muted-foreground space-y-1">{footer}</div> : null}
+        <p className="mt-8 text-xs text-center text-muted-foreground">Developed by <a href={DEVELOPER.url} target="_blank" rel="noopener noreferrer" className="hover:underline">{DEVELOPER.name} ({DEVELOPER.short})</a></p>
       </div>
     </main>
   );
