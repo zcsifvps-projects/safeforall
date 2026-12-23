@@ -21,7 +21,7 @@ export const RISK = { low: ["Low", "bg-emerald-500"], medium: ["Medium", "bg-amb
 export const OPEN = ["received", "reported", "dispatched", "assigned", "acknowledged", "in_progress", "escalated"];
 export const TYPE_LABEL = {
   physical_violence: "Physical violence", sexual_violence: "Sexual violence", sexual_harassment: "Sexual harassment", emotional_abuse: "Emotional abuse", economic_abuse: "Economic abuse",
-  stalking: "Stalking", trafficking: "Trafficking", forced_marriage: "Forced marriage", other: "Other / panic alert", online_abuse: "Online abuse", child_abuse: "Child abuse",
+  stalking: "Stalking", trafficking: "Trafficking", forced_marriage: "Forced marriage", other: "Other / panic alert", online_abuse: "Online abuse (TFGBV)", child_abuse: "Child abuse",
 };
 
 export function ago(d) {

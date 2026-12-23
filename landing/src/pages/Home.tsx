@@ -489,7 +489,7 @@ const PAGE_HTML = String.raw`
         <div class="pills"><span>Silent mode</span><span>3-second cancel</span><span>Works offline</span><span>Up to 5 contacts</span></div>
       </div>
       <div class="tile"><div class="ib">${svg(I.pin)}</div><h3>Live location</h3><p>Share a live location link with people you trust. Responders follow it on the alerts map.</p></div>
-      <div class="tile"><div class="ib a">${svg(I.clip)}</div><h3>Report safely</h3><p>A guided three-step report across eight types of abuse. Stay anonymous if you choose.</p></div>
+      <div class="tile"><div class="ib a">${svg(I.clip)}</div><h3>Report safely</h3><p>A guided three-step report across ten types of abuse, including online abuse. Stay anonymous if you choose.</p></div>
       <div class="tile"><div class="ib g">${svg(I.lock)}</div><h3>Evidence vault</h3><p>Photos, audio, documents and ZP Form 32s, time-stamped and kept with your case.</p></div>
       <div class="tile"><div class="ib g">${svg(I.file)}</div><h3>Statement builder</h3><p>Build your statement step by step and export it as a PDF with police reference numbers.</p></div>
       <div class="tile span2"><div class="ib b">${svg(I.build)}</div><h3>Find the right help nearby</h3><p>Police VSUs, hospitals, One Stop Centres, shelters, NGOs, social services and legal aid, organised by province, with contacts and on-call status.</p></div>
@@ -546,7 +546,7 @@ const PAGE_HTML = String.raw`
       <div class="panel">
         <h3>Every form of gender-based violence</h3>
         <p>Report any of these, and every case is handled with care.</p>
-        <div class="chips"><span>Physical violence</span><span>Sexual violence</span><span>Sexual harassment</span><span>Emotional abuse</span><span>Online abuse</span><span>Stalking</span><span>Trafficking</span><span>Forced marriage</span><span>Other</span></div>
+        <div class="chips"><span>Physical violence</span><span>Sexual violence</span><span>Sexual harassment</span><span>Emotional abuse</span><span>Economic abuse</span><span>Online abuse (TFGBV)</span><span>Stalking</span><span>Trafficking</span><span>Forced marriage</span><span>Other</span></div>
       </div>
       <div class="panel">
         <h3>In your language</h3>

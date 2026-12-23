@@ -6,7 +6,7 @@ import { entity } from "../../src/api";
 import { Screen, Text, Btn, Card, StatusBadge, RiskBadge, EmptyState, timeAgo } from "../../src/ui";
 import { C } from "../../src/theme";
 
-const LABEL = { physical_violence: "Physical Violence", sexual_violence: "Sexual Violence", sexual_harassment: "Sexual Harassment", online_abuse: "Online Abuse", emotional_abuse: "Emotional Abuse", economic_abuse: "Economic Abuse", stalking: "Stalking", trafficking: "Trafficking", forced_marriage: "Forced Marriage", other: "Other" };
+const LABEL = { physical_violence: "Physical Violence", sexual_violence: "Sexual Violence", sexual_harassment: "Sexual Harassment", online_abuse: "Online Abuse (TFGBV)", emotional_abuse: "Emotional Abuse", economic_abuse: "Economic Abuse", stalking: "Stalking", trafficking: "Trafficking", forced_marriage: "Forced Marriage", other: "Other" };
 
 export default function Cases() {
   const router = useRouter(); const [rows, setRows] = useState([]); const [busy, setBusy] = useState(false);

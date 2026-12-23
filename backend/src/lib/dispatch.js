@@ -13,15 +13,16 @@ export function alertStaff(opts) {
 // roles narrows who is alerted (default: all staff). stationIds alerts only the officers of those
 // police stations (lib/routing.js: the nearest station goes first). track = { case, level } records
 // each person alerted for an emergency case, for accountability (lib/accountability.js).
-async function alertStaffNow({ title, body, type, relatedCaseId, departmentId = null, urgent = false, sms = false, roles = null, stationIds = null, track = null }) {
-  const staff = await prisma.user.findMany({
+// excludeIds leaves out people already told (a backup notice after a station alert).
+async function alertStaffNow({ title, body, type, relatedCaseId, departmentId = null, urgent = false, sms = false, roles = null, stationIds = null, excludeIds = null, track = null }) {
+  const staff = (await prisma.user.findMany({
     where: stationIds
       ? { role: { in: roles || ["admin", "responder"] }, deleted_at: null, suspended: false, station_id: { in: stationIds } }
       : {
         role: { in: roles || ["super_admin", "admin", "responder"] }, deleted_at: null, suspended: false,
         ...(departmentId ? { OR: [{ department_id: departmentId }, { department_id: null }, { role: "super_admin" }] } : {}),
       },
-  });
+  })).filter((s) => !excludeIds?.includes(s.id));
   if (track) await recordRecipients(track.case, staff, track.level).catch((e) => console.error(`[accountability] recipients not recorded: ${e.message}`));
   await Promise.all(staff.map((s) =>
     prisma.notification.create({ data: { recipient_email: s.email, title, body, type, related_case_id: relatedCaseId || null, created_by: "system" } }).catch(() => {}),
@@ -35,5 +36,5 @@ async function alertStaffNow({ title, body, type, relatedCaseId, departmentId = 
     const results = await Promise.all(targets.map((s) => sendSms(s.phone, `${title}: ${body}`.slice(0, 300)).catch(() => ({ ok: false }))));
     smsSent = results.filter((r) => r.ok).length;
   }
-  return { staff: staff.length, push: push.sent, sms: smsSent };
+  return { staff: staff.length, push: push.sent, sms: smsSent, ids: staff.map((s) => s.id) };
 }

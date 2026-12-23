@@ -1,8 +1,10 @@
 // Sends a new emergency to the nearest police station first (see lib/stations.js for the rules).
 //
-// The nearest station with an on-duty officer gets the alert at level 0. Nothing else changes:
-// after the claim deadline the whole department is alerted (escalation level 1), then the
-// administrators and the super admins. Without a usable location, stations nearby or an on-duty
+// The nearest station with an on-duty officer gets the alert at level 0 and is accountable for it:
+// only its officers are tracked, and after the claim deadline the case escalates (department,
+// then administrators, then super admins). At the same moment the department and the super
+// admins get a backup notice, so a survivor never waits on one station alone. The backup notice
+// is not tracked, so it never counts as a missed alert. Without a usable location, stations nearby or an on-duty
 // officer at any of them, the department is alerted straight away, as before.
 import { prisma, asSystem } from "../db.js";
 import { alertStaff } from "./dispatch.js";
@@ -52,7 +54,45 @@ export async function routeEmergency(c, { title, body }) {
     type: "panic_alert", relatedCaseId: c.id, urgent: true, stationIds: [station.id],
     track: { case: c, level: 0 },
   });
+  await backupNotice(c, station, r.ids).catch((e) => console.error(`[routing] backup notice not sent: ${e.message}`));
   return { ...r, station };
+}
+
+// The department (and super admins) hear about a station-routed emergency straight away, as
+// backup. Not tracked: the station is the one held to the claim deadline.
+function backupNotice(c, station, alreadyTold = []) {
+  return alertStaff({
+    title: "Backup: emergency sent to the nearest station",
+    body: `${c.case_id || c.id} went first to ${station.name} (${station.distance_km} km). You are told as backup and it does not count against you. Claim it if the station doesn't.`,
+    type: "panic_alert", relatedCaseId: c.id, departmentId: c.department_id, urgent: true, excludeIds: alreadyTold,
+  });
+}
+
+// An alert sent before the phone had a GPS fix went to the department. When the first fix
+// arrives, the nearest station is brought in too, if nobody has taken the case yet.
+export async function routeOnFirstFix(caseId, lat, lng) {
+  const c = await asSystem(() => prisma.case.findUnique({ where: { id: caseId } }));
+  if (!c || c.station_id || c.assigned_responder || c.escalation_level > 0 || c.report_source !== "panic_alert") return null;
+  let pick = null;
+  try { pick = await chooseStation(lat, lng); } catch (e) { console.error(`[routing] nearest station not worked out: ${e.message}`); }
+  if (!pick) return null;
+  const { station } = pick;
+  await asSystem(async () => {
+    await prisma.case.update({ where: { id: c.id }, data: { station_id: station.id, station_distance_km: station.distance_km } });
+    await prisma.caseUpdate.create({
+      data: {
+        case_id: c.id, update_type: "note", new_value: station.name,
+        note: `Location found after the alert. Sent to ${station.name}, the nearest station with an officer on duty (${station.distance_km} km away).`,
+        updated_by_name: "system", created_by: "system",
+      },
+    });
+  });
+  await alertStaff({
+    title: "PANIC ALERT", body: `${c.case_id} — location found · nearest station: ${station.name}, ${station.distance_km} km`,
+    type: "panic_alert", relatedCaseId: c.id, urgent: true, stationIds: [station.id],
+    track: { case: c, level: 0 },
+  });
+  return station;
 }
 
 // Google's terms allow keeping a place's details for at most 30 days, so stations found on

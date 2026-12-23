@@ -55,6 +55,17 @@ export async function enableForeground() {
   return Location.requestForegroundPermissionsAsync();
 }
 
+// During an emergency: ask for location only if the phone will show its own prompt. Never opens
+// Settings (that would take the person out of BEKA mid-alert). Resolves true if granted.
+export async function askLocationQuietly() {
+  try {
+    const p = await foregroundPermission();
+    if (p.granted) return true;
+    if (!p.canAskAgain) return false;
+    return (await Location.requestForegroundPermissionsAsync()).granted === true;
+  } catch { return false; }
+}
+
 // HELP needs location. Asks for permission when it can, opens Settings when it can't,
 // and resolves true only once permission is granted.
 export async function requireLocation() {

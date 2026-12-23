@@ -6,7 +6,7 @@ import { usePanicCountdown } from "./usePanicCountdown";
 import { useAuth } from "./auth";
 import { toast } from "./toast";
 import { sendPanic, panicNotice } from "./panic";
-import { requireLocation } from "./location";
+import { askLocationQuietly } from "./location";
 import { AuthShell, AuthH, AuthP, DInput, HeroBtn, Text, Err } from "./ui";
 import { B } from "./theme";
 
@@ -26,11 +26,11 @@ export default function LockScreen({ onUnlock }) {
     if (outcome.error) toast(feedback.text, { tone: feedback.tone });
   };
   const countdown = usePanicCountdown(help);
-  // An alert needs location, so permission is asked for before the countdown starts.
-  const start = async () => {
-    if (!(await requireLocation())) { setNotice("Turn on location to send an alert. In immediate danger, call 991."); return; }
+  // The countdown starts at once. Location is asked for during it, and the alert is sent either way.
+  const start = () => {
     setNotice("");
     countdown.start();
+    askLocationQuietly().then((on) => { if (!on) setNotice("Location is off. The alert will still be sent, without where you are."); });
   };
   return (
     <AuthShell title="BEKA is locked" subtitle="Enter your PIN to continue" compact>

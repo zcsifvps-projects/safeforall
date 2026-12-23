@@ -7,7 +7,7 @@ import { alertStaff } from "../lib/dispatch.js";
 import { pushToEmails } from "../lib/push.js";
 import { survivorChat, caseAssist, autoTriage, looksLikeEmergency } from "../lib/aiFeatures.js";
 import { aiConfigured } from "../lib/ai.js";
-import { routeEmergency } from "../lib/routing.js";
+import { routeEmergency, routeOnFirstFix } from "../lib/routing.js";
 import { runEscalationOnce } from "../lib/escalation.js";
 import { audit } from "../lib/audit.js";
 import { isAdmin, isStaff } from "../policies.js";
@@ -68,7 +68,7 @@ router.post("/unregisterDevice", requireAuth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-const LOCATION_PENDING = "Location pending. It will be sent as soon as the phone finds it.";
+const LOCATION_PENDING = "Location not available yet. It will be sent if the phone finds it.";
 
 // On-call response units and the survivor's own emergency contacts.
 async function emergencyRecipients(email) {
@@ -102,6 +102,7 @@ async function sendFirstFix(email, caseId, lat, lng) {
     ...contacts.filter((contact) => contact.notify_location).map((contact) => sendSms(contact.phone,
       `EMERGENCY ALERT UPDATE: Location of the BEKA user who needs help: ${mapsLink}`)),
   ]);
+  await routeOnFirstFix(c.id, lat, lng).catch((e) => console.error(`[routing] first fix not routed: ${e.message}`));
   return true;
 }
 
@@ -162,7 +163,7 @@ router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
     const [staffResult, unitResults, smsResults] = await Promise.all([
       // The nearest police station first, if one has an officer on duty; otherwise the department.
       // routeEmergency keeps the claim-deadline tracking either way.
-      routeEmergency(newCase, { title: "PANIC ALERT", body: `${newCase.case_id}${mapsLink ? " — " + mapsLink : " — location pending"}` }),
+      routeEmergency(newCase, { title: "PANIC ALERT", body: `${newCase.case_id}${mapsLink ? " — " + mapsLink : " — location not available yet"}` }),
       Promise.all([...unitNumbers].map((phone) => sendSms(phone, unitMessage))),
       Promise.all(contacts.map((contact) => sendSms(contact.phone,
         `EMERGENCY ALERT: A BEKA user needs urgent help. Location: ${contact.notify_location ? locationText : "Location unavailable"}. This alert was sent via the BEKA Emergency App.`,
@@ -186,8 +187,8 @@ router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
 });
 
 // POST /functions/submitReport
-// Report types the server accepts. The apps no longer offer "economic_abuse", but phones still
-// running an older version may send it, and a survivor's report must never be lost over a label.
+// Report types the server accepts, including any an older app version may still send:
+// a survivor's report must never be lost over a label.
 const REPORT_TYPES = new Set(["physical_violence", "sexual_violence", "sexual_harassment", "emotional_abuse", "online_abuse",
   "stalking", "trafficking", "forced_marriage", "child_abuse", "other", "economic_abuse"]);
 

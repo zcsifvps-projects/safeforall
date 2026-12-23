@@ -83,10 +83,10 @@ function useLocationPermission() {
 }
 
 const LOCATION_HELP = {
-  prompt: "Turn on location to use HELP. An alert always includes where you are, so responders can find you.",
-  unknown: "Turn on location to use HELP. An alert always includes where you are, so responders can find you.",
-  denied: "Location is blocked for this site. Allow it in your browser's site settings, then hold HELP again.",
-  unsupported: "This browser can't share your location, so it can't send an alert. Use the BEKA app instead.",
+  prompt: "Turn on location so responders can find you. HELP still sends an alert without it.",
+  unknown: "Turn on location so responders can find you. HELP still sends an alert without it.",
+  denied: "Location is blocked for this site, so alerts can't include where you are. Allow it in your browser's site settings. HELP still sends an alert.",
+  unsupported: "This browser can't share your location. HELP still sends an alert, without where you are. The BEKA app can share it.",
 };
 
 export default function Dashboard() {
@@ -102,7 +102,7 @@ export default function Dashboard() {
   const [geo, askLocation] = useLocationPermission();
   async function turnOnLocation() {
     const ok = await askLocation();
-    setNotice(ok ? "Location is on. Hold HELP to send an alert." : LOCATION_HELP[navigator.geolocation ? "denied" : "unsupported"] + " In immediate danger, call 991.");
+    setNotice(ok ? "Location is on. Alerts will include where you are." : LOCATION_HELP[navigator.geolocation ? "denied" : "unsupported"] + " In immediate danger, call 991.");
   }
   function change(value) {
     stage.current = value;
@@ -119,8 +119,8 @@ export default function Dashboard() {
   }
   function begin() {
     if (stage.current !== "idle" || !user?.id) return;
-    // Location is required for an alert: holding HELP without it asks for permission instead.
-    if (geo !== "granted") { turnOnLocation(); return; }
+    // Never blocked by location: the browser asks for it during the countdown below, and the
+    // alert is sent with or without it.
     const session = getSessionId();
     change("holding");
     setNotice("");

@@ -260,6 +260,36 @@ test("police stations and routing", { skip: !dbReady && "set TEST_DATABASE_URL t
     assert.ok((await alerted(r.case_id)).includes(deptOfficer.id));
   });
 
+  await t.test("the department and super admins are told at once as backup, without being held to it", async () => {
+    const r = await panic(near(0.5));
+    assert.equal(r.station.name, nearStation.name);
+    const notes = await prisma.notification.findMany({ where: { related_case_id: r.case_id } });
+    const got = (u) => notes.filter((n) => n.recipient_email === u.email);
+    assert.ok(got(deptOfficer).some((n) => /backup/i.test(n.title)), "the department gets a backup notice straight away");
+    assert.ok(got(superAdmin).some((n) => /backup/i.test(n.title)), "super admins get it too");
+    assert.equal(got(nearOfficer).length, 1, "the station's officer gets the alert once, not a second backup copy");
+    const who = await alerted(r.case_id);
+    assert.ok(!who.includes(deptOfficer.id) && !who.includes(superAdmin.id), "backup is not tracked, so it can never count as missed");
+    assert.ok(who.includes(nearOfficer.id), "the station is the one held to the deadline");
+  });
+
+  await t.test("an alert sent before a GPS fix goes to the nearest station when the first fix arrives", async () => {
+    const sent = await fn("triggerEmergency", tok.survivor2, {});
+    assert.equal(sent.status, 200);
+    caseIds.push(sent.json.case_id);
+    assert.equal(sent.json.station, null, "no location yet: the department is alerted");
+    const spot = near(0.5);
+    const fix = await fn("updateLiveLocation", tok.survivor2, { case_id: sent.json.case_id, location_lat: spot.lat, location_lng: spot.lng });
+    assert.equal(fix.status, 200);
+    const c = await prisma.case.findUnique({ where: { id: sent.json.case_id } });
+    assert.equal(c.station_id, nearStation.id, "the case now names the nearest station");
+    assert.ok((await alerted(sent.json.case_id)).includes(nearOfficer.id), "and the station is alerted and held to the deadline");
+    // A later position doesn't move it again.
+    const again = near(3);
+    await fn("updateLiveLocation", tok.survivor2, { case_id: sent.json.case_id, location_lat: again.lat, location_lng: again.lng });
+    assert.equal((await prisma.case.findUnique({ where: { id: sent.json.case_id } })).station_id, nearStation.id);
+  });
+
   await t.test("officers get the route to the survivor; other departments don't", async () => {
     const r = await panic(near(0.5));
     let route = await fn("caseRoute", tok.nearOfficer, { case_id: r.case_id });

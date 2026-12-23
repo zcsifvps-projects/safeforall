@@ -20,7 +20,7 @@ const STEPS = ["Incident Details", "Location & Evidence", "Reporter Information"
 const incidentTypes = [
   ...INCIDENT_TYPES.map((value) => ({
     value,
-    label: value.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" "),
+    label: value === "online_abuse" ? "Online Abuse (TFGBV)" : value.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" "),
   }))
 ];
 

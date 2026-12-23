@@ -7,7 +7,7 @@ import { useAudioRecorder, RecordingPresets, AudioModule, setAudioModeAsync } fr
 import Svg, { Defs, RadialGradient, Stop, Circle } from "react-native-svg";
 import { FileText, FolderOpen } from "lucide-react-native";
 import { api, entity } from "../../src/api";
-import { stopTracking, getActiveCase, onActiveCase, requireLocation, useLocationPermission } from "../../src/location";
+import { stopTracking, getActiveCase, onActiveCase, requireLocation, askLocationQuietly, useLocationPermission } from "../../src/location";
 import { useAuth } from "../../src/auth";
 import { usePanicCountdown } from "../../src/usePanicCountdown";
 import { sendPanic, panicNotice } from "../../src/panic";
@@ -132,8 +132,6 @@ export default function Home() {
 
   const begin = () => {
     if (state === "sending") return;
-    // Location is required for an alert: pressing HELP without it asks for permission instead.
-    if (locationOn !== true) { askLocation(); return; }
     setPressing(true);
     if (!silent) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     Animated.timing(progress, { toValue: 1, duration: HOLD_MS, easing: Easing.linear, useNativeDriver: false }).start();
@@ -164,6 +162,9 @@ export default function Home() {
   async function afterHold() {
     setPressing(false); progress.setValue(0);
     countdown.start();
+    // Location makes the alert useful, so the phone asks for it during the countdown. The alert is
+    // sent either way: whatever the answer, nothing here can stop or delay it.
+    if (locationOn !== true) askLocationQuietly().then(setLocationOn);
   }
   const abort = () => { if (countdown.cancel()) toast("Cancelled. No alert was sent.", { tone: "info", ms: 3000 }); };
 
@@ -199,7 +200,7 @@ export default function Home() {
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 }}>
         <Animated.View style={[{ width: SIZE + 110, height: SIZE + 110, alignItems: "center", justifyContent: "center" }, enter.help]}>
           <Breathe />
-          <Pressable onPressIn={begin} onPressOut={cancel} disabled={state !== "idle" || countdown.seconds !== null} accessibilityRole="button" accessibilityLabel={locationOn === false ? "Help. Location is off. Press to turn it on." : "Help. Press and hold for 3 seconds to send an alert."}
+          <Pressable onPressIn={begin} onPressOut={cancel} disabled={state !== "idle" || countdown.seconds !== null} accessibilityRole="button" accessibilityLabel={locationOn === false ? "Help. Location is off, so the alert will not include where you are. Press and hold to send an alert." : "Help. Press and hold to send an alert."}
             style={{ width: SIZE, height: SIZE, borderRadius: SIZE / 2, alignItems: "center", justifyContent: "center", overflow: "hidden", shadowColor: C.primary, shadowOpacity: C.scheme === "dark" ? 0.5 : 0.35, shadowRadius: pressing ? 26 : 20, shadowOffset: { width: 0, height: 8 }, elevation: 12, transform: [{ scale: pressing ? 0.96 : 1 }] }}>
             <Svg width={SIZE} height={SIZE} style={{ position: "absolute" }}>
               <Defs><RadialGradient id="btn" cx="38%" cy="32%" r="80%"><Stop offset="0" stopColor="#fb923c" /><Stop offset="1" stopColor={pressing ? "#c2410c" : "#ea580c"} /></RadialGradient></Defs>
@@ -218,8 +219,8 @@ export default function Home() {
         {quietNotice ? <Text>{quietNotice}</Text> : null}
         {locationOn === false ? (
           <View style={{ backgroundColor: C.card, borderRadius: 16, padding: 14, marginBottom: 14 }}>
-            <Text style={{ fontSize: 16, fontWeight: "600" }}>Turn on location to use HELP</Text>
-            <Text style={{ color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 2, marginBottom: 12 }}>An alert always includes where you are, so responders can find you. In immediate danger, call 991.</Text>
+            <Text style={{ fontSize: 16, fontWeight: "600" }}>Location is off</Text>
+            <Text style={{ color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 2, marginBottom: 12 }}>HELP still sends an alert, but responders won't know where you are. Turn on location so they can find you. In immediate danger, call 991.</Text>
             <View style={{ flexDirection: "row", gap: 10 }}>
               <Btn title="Turn on location" onPress={askLocation} style={{ flex: 1, marginBottom: 0 }} />
               <Btn title="Call 991" kind="soft" onPress={() => Linking.openURL("tel:991").catch(() => {})} style={{ flex: 1, marginBottom: 0 }} />

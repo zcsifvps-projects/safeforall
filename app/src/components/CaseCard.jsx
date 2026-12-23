@@ -10,7 +10,7 @@ const incidentLabels = {
   physical_violence: "Physical Violence",
   sexual_violence: "Sexual Violence",
   sexual_harassment: "Sexual Harassment",
-  online_abuse: "Online Abuse",
+  online_abuse: "Online Abuse (TFGBV)",
   emotional_abuse: "Emotional Abuse",
   economic_abuse: "Economic Abuse",
   stalking: "Stalking",

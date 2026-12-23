@@ -8,7 +8,8 @@ import { enqueue } from "../src/offlineQueue";
 import { Screen, P, Input, Btn, Chips, Err, Group, Row } from "../src/ui";
 import { C } from "../src/theme";
 
-const TYPES = ["physical_violence", "sexual_violence", "sexual_harassment", "emotional_abuse", "online_abuse", "stalking", "trafficking", "forced_marriage", "other"];
+const TYPES = ["physical_violence", "sexual_violence", "sexual_harassment", "emotional_abuse", "economic_abuse", "online_abuse", "stalking", "trafficking", "forced_marriage", "other"];
+const TYPE_LABELS = { online_abuse: "online abuse (TFGBV)" };
 
 export default function Report() {
   const router = useRouter();
@@ -47,7 +48,7 @@ export default function Report() {
     <Screen title="Report an incident" back>
       <P>Tell us what happened in your own words. You decide what to share.</P>
       <Err>{err}</Err>
-      <Chips options={TYPES} value={type} onChange={setType} />
+      <Chips options={TYPES} labels={TYPE_LABELS} value={type} onChange={setType} />
       <Input label="What happened?" value={desc} onChangeText={setDesc} multiline placeholder="Describe what happened" autoCapitalize="sentences" />
       <Input label="Where? (optional)" value={place} onChangeText={setPlace} autoCapitalize="sentences" />
       <Group>
